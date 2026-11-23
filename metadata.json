@@ -1,0 +1,8 @@
+{
+  "name": "appCompras",
+  "description": "PWA mobile-first para gestionar listas de la compra por ubicaciones, favoritos e historial inteligente con sincronización Firebase y soporte offline.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

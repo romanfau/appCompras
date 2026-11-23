@@ -1,0 +1,30 @@
+# Configuración de Firebase y Reglas de Seguridad — appCompras
+
+## 1. Aislamiento de datos en proyectos compartidos
+Todas las colecciones de **appCompras** utilizan el prefijo `appCompras_` para evitar cualquier colisión con otras aplicaciones que compartan el mismo proyecto de Firebase:
+- `appCompras_lists`: Ubicaciones / listas reales (`SanAgus`, `Sejas` y personalizadas).
+- `appCompras_products`: Catálogo / historial persistente y estado de Favoritos (`★`).
+- `appCompras_entries`: Productos pendientes asignados a ubicaciones concretas (con cantidad independiente).
+- `appCompras_settings`: Preferencias del usuario (ordenación por defecto).
+
+## 2. Cómo usar tu propio proyecto Firebase
+La configuración activa se carga en `src/firebase/config.ts` desde `firebase-applet-config.json`.
+Si deseas conectar tu propio proyecto Firebase fuera de AI Studio:
+1. Edita `firebase-applet-config.json` (o `CUSTOM_FIREBASE_CONFIG` en `src/firebase/config.ts`) con tus credenciales de Firebase Web.
+2. En Firebase Console → Authentication → Sign-in method, habilita **Google**.
+3. Si dejas la configuración vacía, la app entra automáticamente en **modo local (`localStorage`)** sin requerir login.
+
+## 3. Restricción por lista blanca de correos autorizados
+Puedes restringir el acceso a cuentas específicas de dos formas complementarias:
+- **En el cliente (`src/firebase/config.ts`)**: añade los correos permitidos en `AUTHORIZED_EMAILS = ['tu-correo@gmail.com']`.
+- **En el servidor (`firestore.rules`)**: añade el filtro de correo dentro de `isVerified()`:
+  ```javascript
+  function isVerified() {
+    return isSignedIn()
+      && request.auth.token.email_verified == true
+      && request.auth.token.email in ['tu-correo@gmail.com'];
+  }
+  ```
+
+## 4. Reglas de Firestore recomendadas
+Las reglas completas y validadas con `@firebase/eslint-plugin-security-rules` se encuentran en el archivo `firestore.rules` en la raíz del proyecto. Restringen toda lectura y escritura al usuario autenticado y verificado (`request.auth.uid == ownerId`), validan esquemas estrictos y garantizan que ningún producto pendiente exista sin una ubicación real válida.

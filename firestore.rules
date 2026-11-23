@@ -1,0 +1,247 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: Deny all access by default to protect any other apps sharing this Firebase project.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // Global Primitives & Identity Helpers
+    // =========================================================================
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Verified Google account check.
+    // OPTIONAL EMAIL ALLOWLIST: To restrict Firestore access strictly to specific emails,
+    // uncomment and edit the email check below, then redeploy rules:
+    //   && request.auth.token.email in ['tu-correo@gmail.com', 'pareja@gmail.com']
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(ownerId) {
+      return isVerified() && ownerId == request.auth.uid;
+    }
+
+    // =========================================================================
+    // Validation Blueprints (Anti-Update-Gap & Bounds Synced with Blueprint)
+    // =========================================================================
+    function isValidList(data, listId) {
+      return data.keys().hasAll(['id', 'ownerId', 'name', 'color', 'order', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'name', 'color', 'order', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.id == listId
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 60
+        && data.color is string && data.color.size() == 7 && data.color.matches('^#[0-9a-fA-F]{6}$')
+        && data.order is int && data.order >= 0 && data.order <= 10000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProduct(data, productId) {
+      return data.keys().hasAll(['id', 'ownerId', 'name', 'normalizedName', 'isFavorite', 'lastCheckedAt', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'name', 'normalizedName', 'isFavorite', 'lastCheckedAt', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.id == productId
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.normalizedName is string && data.normalizedName.size() >= 1 && data.normalizedName.size() <= 100
+        && data.isFavorite is bool
+        && (data.lastCheckedAt == null || data.lastCheckedAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEntry(data, entryId) {
+      return data.keys().hasAll(['id', 'ownerId', 'listId', 'productId', 'quantity', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'listId', 'productId', 'quantity', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.id == entryId
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.listId)
+        && isValidId(data.productId)
+        && data.quantity is string && data.quantity.size() >= 1 && data.quantity.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSettings(data, userId) {
+      return data.keys().hasAll(['ownerId', 'defaultSort', 'seededDefaults', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'defaultSort', 'seededDefaults', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.defaultSort is string && data.defaultSort.size() <= 20 && data.defaultSort in ['updatedAt', 'alpha']
+        && data.seededDefaults is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // =========================================================================
+    // Collection: appCompras_lists (Real shopping locations: SanAgus, Sejas...)
+    // =========================================================================
+    match /appCompras_lists/{listId} {
+      allow get: if isVerified() && isValidId(listId) && existing().ownerId == request.auth.uid;
+      allow list: if isVerified() && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerified()
+        && isValidId(listId)
+        && isValidList(incoming(), listId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(listId)
+        && isValidList(incoming(), listId)
+        && isOwner(existing().ownerId)
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Edit location name/color
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'color', 'updatedAt']) ||
+          // Action: Rename only
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'updatedAt']) ||
+          // Action: Change color only
+          incoming().diff(existing()).affectedKeys().hasOnly(['color', 'updatedAt']) ||
+          // Action: Reorder location
+          incoming().diff(existing()).affectedKeys().hasOnly(['order', 'updatedAt']) ||
+          // Action: Full edit (name, color, order)
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'color', 'order', 'updatedAt'])
+        );
+
+      allow delete: if isVerified()
+        && isValidId(listId)
+        && isOwner(existing().ownerId);
+    }
+
+    // =========================================================================
+    // Collection: appCompras_products (Persistent catalog / history & favorites)
+    // =========================================================================
+    match /appCompras_products/{productId} {
+      allow get: if isVerified() && isValidId(productId) && existing().ownerId == request.auth.uid;
+      allow list: if isVerified() && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerified()
+        && isValidId(productId)
+        && isValidProduct(incoming(), productId)
+        && (incoming().lastCheckedAt == null || incoming().lastCheckedAt <= request.time)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(productId)
+        && isValidProduct(incoming(), productId)
+        && isOwner(existing().ownerId)
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Rename product
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'normalizedName', 'updatedAt']) ||
+          // Action: Toggle favorite star
+          incoming().diff(existing()).affectedKeys().hasOnly(['isFavorite', 'updatedAt']) ||
+          // Action: Rename & toggle favorite
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'normalizedName', 'isFavorite', 'updatedAt']) ||
+          // Action: Check off item (updates lastCheckedAt) or Undo check-off
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['lastCheckedAt', 'updatedAt'])
+            && (incoming().lastCheckedAt == null || incoming().lastCheckedAt <= request.time)
+          )
+        );
+
+      allow delete: if isVerified()
+        && isValidId(productId)
+        && isOwner(existing().ownerId);
+    }
+
+    // =========================================================================
+    // Collection: appCompras_entries (Active pending assignments in real lists)
+    // =========================================================================
+    match /appCompras_entries/{entryId} {
+      allow get: if isVerified() && isValidId(entryId) && existing().ownerId == request.auth.uid;
+      allow list: if isVerified() && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerified()
+        && isValidId(entryId)
+        && isValidEntry(incoming(), entryId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/appCompras_lists/$(incoming().listId))
+        && getAfter(/databases/$(database)/documents/appCompras_lists/$(incoming().listId)).data.ownerId == request.auth.uid
+        && existsAfter(/databases/$(database)/documents/appCompras_products/$(incoming().productId))
+        && getAfter(/databases/$(database)/documents/appCompras_products/$(incoming().productId)).data.ownerId == request.auth.uid;
+
+      allow update: if isVerified()
+        && isValidId(entryId)
+        && isValidEntry(incoming(), entryId)
+        && isOwner(existing().ownerId)
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().listId == existing().listId
+        && incoming().productId == existing().productId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['quantity', 'updatedAt']);
+
+      allow delete: if isVerified()
+        && isValidId(entryId)
+        && isOwner(existing().ownerId);
+    }
+
+    // =========================================================================
+    // Collection: appCompras_settings (Per-user preferences)
+    // =========================================================================
+    match /appCompras_settings/{userId} {
+      allow get: if isVerified() && isValidId(userId) && userId == request.auth.uid;
+      allow list: if isVerified() && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerified()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidSettings(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidSettings(incoming(), userId)
+        && isOwner(existing().ownerId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['defaultSort', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['seededDefaults', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['defaultSort', 'seededDefaults', 'updatedAt'])
+        );
+
+      allow delete: if isVerified()
+        && isValidId(userId)
+        && userId == request.auth.uid;
+    }
+  }
+}

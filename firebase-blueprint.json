@@ -1,0 +1,210 @@
+{
+  "entities": {
+    "ShoppingList": {
+      "title": "ShoppingList",
+      "description": "A real shopping location/list such as SanAgus, Sejas, or a custom user-defined location.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique identifier matching the Firestore document ID."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Display name of the shopping location."
+        },
+        "color": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "description": "Hex color code assigned to the location."
+        },
+        "order": {
+          "type": "number",
+          "description": "Display sort order index (0 to 10000)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the location was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the location was last updated."
+        }
+      },
+      "required": ["id", "ownerId", "name", "color", "order", "createdAt", "updatedAt"]
+    },
+    "CatalogProduct": {
+      "title": "CatalogProduct",
+      "description": "A product stored in the user's persistent catalog/history memory with anti-duplicate normalization and favorite flag.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique identifier matching the Firestore document ID."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Human-readable product display name."
+        },
+        "normalizedName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Lowercase, trimmed, accent-stripped normalized name used for duplicate prevention."
+        },
+        "isFavorite": {
+          "type": "boolean",
+          "description": "Whether the product is starred as a frequent/favorite purchase."
+        },
+        "lastCheckedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Nullable timestamp of when the product was last checked off from a shopping list."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the product was added to the catalog."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the product was last modified."
+        }
+      },
+      "required": ["id", "ownerId", "name", "normalizedName", "isFavorite", "lastCheckedAt", "createdAt", "updatedAt"]
+    },
+    "ListEntry": {
+      "title": "ListEntry",
+      "description": "An active pending assignment of a CatalogProduct to a specific real ShoppingList with an independent quantity.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique identifier matching the Firestore document ID (listId__productId)."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "listId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Reference ID to a real ShoppingList in appCompras_lists."
+        },
+        "productId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Reference ID to a CatalogProduct in appCompras_products."
+        },
+        "quantity": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Flexible text quantity (default '1', or e.g. '2', '500g', '2 litros')."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the item was added to this list."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the entry was last modified."
+        }
+      },
+      "required": ["id", "ownerId", "listId", "productId", "quantity", "createdAt", "updatedAt"]
+    },
+    "UserSettings": {
+      "title": "UserSettings",
+      "description": "User preferences for appCompras including default sort order and seed tracking.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID matching the document ID."
+        },
+        "defaultSort": {
+          "type": "string",
+          "enum": ["updatedAt", "alpha"],
+          "description": "Default list sort criterion when opening views."
+        },
+        "seededDefaults": {
+          "type": "boolean",
+          "description": "Whether default locations (SanAgus, Sejas) have been seeded for this user."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when settings were created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when settings were last updated."
+        }
+      },
+      "required": ["ownerId", "defaultSort", "seededDefaults", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/appCompras_lists/{listId}": {
+      "schema": { "$ref": "#/entities/ShoppingList" },
+      "description": "Namespaced collection of real shopping locations/lists belonging to authenticated users."
+    },
+    "/appCompras_products/{productId}": {
+      "schema": { "$ref": "#/entities/CatalogProduct" },
+      "description": "Namespaced product catalog/memory preserving history and favorites across purchases."
+    },
+    "/appCompras_entries/{entryId}": {
+      "schema": { "$ref": "#/entities/ListEntry" },
+      "description": "Namespaced active pending items assigning a catalog product to a specific real shopping list."
+    },
+    "/appCompras_settings/{userId}": {
+      "schema": { "$ref": "#/entities/UserSettings" },
+      "description": "Namespaced per-user app preferences and initialization flags."
+    }
+  }
+}

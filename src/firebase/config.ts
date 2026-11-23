@@ -1,0 +1,195 @@
+import { initializeApp, getApps, type FirebaseApp } from 'firebase/app';
+import { getAuth, GoogleAuthProvider, type Auth } from 'firebase/auth';
+import {
+  doc,
+  getDocFromServer,
+  getFirestore,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+  type Firestore,
+} from 'firebase/firestore';
+import appletFirebaseConfig from '../../firebase-applet-config.json';
+
+/**
+ * ============================================================================
+ * CONFIGURACIÓN DE FIREBASE Y AISLAMIENTO DE DATOS (appCompras)
+ * ============================================================================
+ * Por defecto se cargan las credenciales de `firebase-applet-config.json`.
+ * Si deseas usar tu propio proyecto de Firebase manualmente, rellena
+ * `CUSTOM_FIREBASE_CONFIG` (o edita `firebase-applet-config.json`).
+ * Si `apiKey` y `projectId` están vacíos, la app funcionará automáticamente
+ * en modo local con `localStorage` sin requerir inicio de sesión.
+ */
+interface FirebaseWebConfig {
+  apiKey: string;
+  authDomain: string;
+  projectId: string;
+  storageBucket?: string;
+  messagingSenderId?: string;
+  appId: string;
+  firestoreDatabaseId?: string;
+}
+
+const CUSTOM_FIREBASE_CONFIG: Partial<FirebaseWebConfig> = {
+  // apiKey: "",
+  // authDomain: "",
+  // projectId: "",
+  // storageBucket: "",
+  // messagingSenderId: "",
+  // appId: "",
+  // firestoreDatabaseId: "(default)",
+};
+
+const resolvedConfig: FirebaseWebConfig = {
+  apiKey: CUSTOM_FIREBASE_CONFIG.apiKey || appletFirebaseConfig.apiKey || '',
+  authDomain: CUSTOM_FIREBASE_CONFIG.authDomain || appletFirebaseConfig.authDomain || '',
+  projectId: CUSTOM_FIREBASE_CONFIG.projectId || appletFirebaseConfig.projectId || '',
+  storageBucket: CUSTOM_FIREBASE_CONFIG.storageBucket || appletFirebaseConfig.storageBucket || '',
+  messagingSenderId: CUSTOM_FIREBASE_CONFIG.messagingSenderId || appletFirebaseConfig.messagingSenderId || '',
+  appId: CUSTOM_FIREBASE_CONFIG.appId || appletFirebaseConfig.appId || '',
+  firestoreDatabaseId: CUSTOM_FIREBASE_CONFIG.firestoreDatabaseId || appletFirebaseConfig.firestoreDatabaseId || '',
+};
+
+/**
+ * LISTA BLANCA DE CORREOS AUTORIZADOS (Opcional)
+ * - Déjalo vacío (`[]`) para permitir cualquier cuenta de Google verificada
+ *   (cada usuario solo ve y modifica sus propios datos aislados por `ownerId`).
+ * - Añade correos concretos (ej. `['tu-correo@gmail.com']`) para restringir
+ *   el acceso únicamente a esas cuentas. Para máxima seguridad, replica la
+ *   misma lista en `firestore.rules` dentro de `isVerified()`.
+ */
+export const AUTHORIZED_EMAILS: string[] = [];
+
+export function isEmailAuthorized(email: string | null | undefined): boolean {
+  if (AUTHORIZED_EMAILS.length === 0) return true;
+  if (!email) return false;
+  const normalized = email.trim().toLowerCase();
+  return AUTHORIZED_EMAILS.some((allowed) => allowed.trim().toLowerCase() === normalized);
+}
+
+/**
+ * ESPACIO DE NOMBRES PROPIO (Aislamiento en proyectos Firebase compartidos)
+ * Todas las colecciones están prefijadas con `appCompras_` para evitar
+ * colisiones con otras aplicaciones en el mismo proyecto.
+ */
+export const COLLECTIONS = {
+  LISTS: 'appCompras_lists',
+  PRODUCTS: 'appCompras_products',
+  ENTRIES: 'appCompras_entries',
+  SETTINGS: 'appCompras_settings',
+} as const;
+
+export const isFirebaseConfigured = Boolean(
+  resolvedConfig.apiKey &&
+    resolvedConfig.projectId &&
+    resolvedConfig.projectId !== 'remixed-project-id' &&
+    resolvedConfig.appId
+);
+
+export const firebaseProjectId = resolvedConfig.projectId;
+
+let app: FirebaseApp | null = null;
+let auth: Auth | null = null;
+let db: Firestore | null = null;
+let googleProvider: GoogleAuthProvider | null = null;
+let offlinePersistenceEnabled = false;
+
+if (isFirebaseConfigured) {
+  app = getApps().length > 0 ? getApps()[0] : initializeApp(resolvedConfig);
+  auth = getAuth(app);
+  googleProvider = new GoogleAuthProvider();
+  googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+  const dbId = resolvedConfig.firestoreDatabaseId || undefined;
+  try {
+    db = initializeFirestore(
+      app,
+      {
+        localCache: persistentLocalCache({
+          tabManager: persistentMultipleTabManager(),
+        }),
+      },
+      dbId
+    );
+    offlinePersistenceEnabled = true;
+  } catch {
+    // Fallback if Firestore was already initialized or IndexedDB is restricted
+    db = dbId ? getFirestore(app, dbId) : getFirestore(app);
+  }
+}
+
+export { app, auth, db, googleProvider, offlinePersistenceEnabled };
+
+// ============================================================================
+// Startup Connection Check (per Firebase Integration guidelines)
+// ============================================================================
+async function testConnection() {
+  if (!db) return;
+  try {
+    await getDocFromServer(doc(db, 'test', 'connection'));
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('the client is offline')) {
+      console.error('Please check your Firebase configuration or network connection.');
+    }
+  }
+}
+if (isFirebaseConfigured) {
+  void testConnection();
+}
+
+// ============================================================================
+// Structured Firestore Error Handling (Mandatory)
+// ============================================================================
+export enum OperationType {
+  CREATE = 'create',
+  UPDATE = 'update',
+  DELETE = 'delete',
+  LIST = 'list',
+  GET = 'get',
+  WRITE = 'write',
+}
+
+export interface FirestoreErrorInfo {
+  error: string;
+  operationType: OperationType;
+  path: string | null;
+  authInfo: {
+    userId?: string | null;
+    email?: string | null;
+    emailVerified?: boolean | null;
+    isAnonymous?: boolean | null;
+    tenantId?: string | null;
+    providerInfo?: {
+      providerId?: string | null;
+      email?: string | null;
+    }[];
+  };
+}
+
+export function handleFirestoreError(
+  error: unknown,
+  operationType: OperationType,
+  path: string | null
+): never {
+  const currentUser = auth?.currentUser;
+  const errInfo: FirestoreErrorInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    authInfo: {
+      userId: currentUser?.uid,
+      email: currentUser?.email,
+      emailVerified: currentUser?.emailVerified,
+      isAnonymous: currentUser?.isAnonymous,
+      tenantId: currentUser?.tenantId,
+      providerInfo:
+        currentUser?.providerData?.map((provider) => ({
+          providerId: provider.providerId,
+          email: provider.email,
+        })) || [],
+    },
+    operationType,
+    path,
+  };
+  console.error('Firestore Error: ', JSON.stringify(errInfo));
+  throw new Error(JSON.stringify(errInfo));
+}
