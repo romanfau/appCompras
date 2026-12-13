@@ -5,8 +5,6 @@ import {
   Check,
   Cloud,
   Download,
-  HardDrive,
-  LogIn,
   LogOut,
   Pencil,
   Plus,
@@ -48,10 +46,7 @@ export const SettingsView: React.FC = () => {
     user,
     authBusy,
     authError,
-    storageMode,
-    isFirebaseConfigured,
     hasPendingWrites,
-    signInWithGoogle,
     signOut,
     clearAuthError,
     lists,
@@ -89,6 +84,7 @@ export const SettingsView: React.FC = () => {
   const [editingProdId, setEditingProdId] = useState<string | null>(null);
   const [editProdName, setEditProdName] = useState('');
   const [deletingProd, setDeletingProd] = useState<CatalogProduct | null>(null);
+  const [confirmOfflineSignOut, setConfirmOfflineSignOut] = useState(false);
 
   // Backup import ref
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -202,68 +198,44 @@ export const SettingsView: React.FC = () => {
 
           {/* Account Row */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            {user ? (
-              <div className="flex items-center gap-3.5 min-w-0">
-                {user.photoURL ? (
-                  <img
-                    src={user.photoURL}
-                    alt={user.displayName ?? 'Usuario'}
-                    referrerPolicy="no-referrer"
-                    className="w-12 h-12 rounded-full object-cover border border-zinc-200 shrink-0"
-                  />
-                ) : (
-                  <div className="w-12 h-12 rounded-full bg-emerald-700 text-white font-bold text-sm flex items-center justify-center shrink-0">
-                    {userInitials}
-                  </div>
-                )}
-                <div className="min-w-0">
-                  <p className="text-sm font-bold text-zinc-900 truncate">
-                    {user.displayName || 'Cuenta de Google'}
-                  </p>
-                  <p className="text-xs text-zinc-500 truncate">{user.email}</p>
+            <div className="flex items-center gap-3.5 min-w-0">
+              {user?.photoURL ? (
+                <img
+                  src={user.photoURL}
+                  alt={user.displayName ?? 'Usuario'}
+                  referrerPolicy="no-referrer"
+                  className="w-12 h-12 rounded-full object-cover border border-zinc-200 shrink-0"
+                />
+              ) : (
+                <div className="w-12 h-12 rounded-full bg-emerald-700 text-white font-bold text-sm flex items-center justify-center shrink-0">
+                  {userInitials}
                 </div>
+              )}
+              <div className="min-w-0">
+                <p className="text-sm font-bold text-zinc-900 truncate">
+                  {user?.displayName || 'Cuenta de Google'}
+                </p>
+                <p className="text-xs text-zinc-500 truncate">{user?.email}</p>
               </div>
-            ) : (
-              <div className="flex items-center gap-3.5 min-w-0">
-                <div className="w-11 h-11 rounded-xl bg-zinc-100 text-zinc-600 flex items-center justify-center shrink-0">
-                  <HardDrive className="w-5 h-5" />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-sm font-bold text-zinc-900">
-                    Sesión no iniciada (Modo local)
-                  </p>
-                  <p className="text-xs text-zinc-500">
-                    Inicia sesión con Google para sincronizar tus listas entre móvil y ordenador.
-                  </p>
-                </div>
-              </div>
-            )}
+            </div>
 
-            {isFirebaseConfigured && (
-              <div className="shrink-0">
-                {user ? (
-                  <button
-                    type="button"
-                    disabled={authBusy}
-                    onClick={() => void signOut()}
-                    className="inline-flex items-center justify-center gap-2 min-h-[44px] w-full sm:w-auto rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 px-4 py-2 text-sm font-semibold text-zinc-700 transition-colors whitespace-nowrap"
-                  >
-                    <LogOut className="w-4 h-4" />
-                    <span>Cerrar sesión</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={authBusy}
-                    onClick={() => void signInWithGoogle()}
-                    className="inline-flex items-center justify-center gap-2 min-h-[44px] w-full sm:w-auto rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 px-5 py-2 text-sm font-semibold text-white transition-colors whitespace-nowrap"
-                  >
-                    <LogIn className="w-4 h-4" />
-                    <span>{authBusy ? 'Conectando...' : 'Iniciar sesión con Google'}</span>
-                  </button>
-                )}
-              </div>
-            )}
+            <div className="shrink-0">
+              <button
+                type="button"
+                disabled={authBusy}
+                onClick={() => {
+                  if (!isOnline || hasPendingWrites) {
+                    setConfirmOfflineSignOut(true);
+                  } else {
+                    void signOut();
+                  }
+                }}
+                className="inline-flex items-center justify-center gap-2 min-h-[44px] w-full sm:w-auto rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 px-4 py-2 text-sm font-semibold text-zinc-700 transition-colors whitespace-nowrap"
+              >
+                <LogOut className="w-4 h-4" />
+                <span>Cerrar sesión</span>
+              </button>
+            </div>
           </div>
 
           {/* Storage & Sync Status Metadata */}
@@ -271,17 +243,8 @@ export const SettingsView: React.FC = () => {
             <div>
               <span className="text-zinc-500 block">Almacenamiento activo</span>
               <span className="mt-1 font-semibold text-zinc-900 inline-flex items-center gap-1.5">
-                {storageMode === 'firebase' ? (
-                  <>
-                    <Cloud className="w-3.5 h-3.5 text-emerald-700" />
-                    Firebase Firestore conectado
-                  </>
-                ) : (
-                  <>
-                    <HardDrive className="w-3.5 h-3.5 text-zinc-600" />
-                    Modo local (localStorage)
-                  </>
-                )}
+                <Cloud className="w-3.5 h-3.5 text-emerald-700" />
+                Firebase Firestore (caché offline)
               </span>
             </div>
 
@@ -291,16 +254,14 @@ export const SettingsView: React.FC = () => {
                 {isOnline ? (
                   <>
                     <Wifi className="w-3.5 h-3.5 text-emerald-700" />
-                    {storageMode === 'firebase'
-                      ? hasPendingWrites
-                        ? 'En línea · Sincronizando cambios'
-                        : 'En línea · Todo sincronizado'
-                      : 'En línea · Guardado en navegador'}
+                    {hasPendingWrites
+                      ? 'En línea · Sincronizando cambios'
+                      : 'En línea · Todo sincronizado'}
                   </>
                 ) : (
                   <>
                     <WifiOff className="w-3.5 h-3.5 text-amber-600" />
-                    Sin conexión · Guardado local
+                    Sin conexión · Cambios en cola
                   </>
                 )}
               </span>
@@ -316,14 +277,13 @@ export const SettingsView: React.FC = () => {
             </div>
           </div>
 
-          {storageMode === 'firebase' && (
-            <p className="text-[11px] text-zinc-400">
-              Proyecto Firebase: <span className="font-mono text-zinc-500">{firebaseProjectId}</span>
-              {' · '}Persistencia offline de Firestore:{' '}
-              {offlinePersistenceEnabled ? 'Habilitada (IndexedDB)' : 'Estándar'}
-              {' · '}Colecciones: <span className="font-mono">{Object.values(COLLECTIONS).join(', ')}</span>
-            </p>
-          )}
+          <p className="text-[11px] text-zinc-400">
+            Proyecto Firebase: <span className="font-mono text-zinc-500">{firebaseProjectId}</span>
+            {' · '}Persistencia offline de Firestore:{' '}
+            {offlinePersistenceEnabled ? 'Habilitada (IndexedDB)' : 'Estándar'}
+            {' · '}Colecciones:{' '}
+            <span className="font-mono">{Object.values(COLLECTIONS).join(', ')}</span>
+          </p>
         </div>
       </section>
 
@@ -828,6 +788,22 @@ export const SettingsView: React.FC = () => {
           const id = deletingProd.id;
           setDeletingProd(null);
           await deleteProductPermanently(id);
+        }}
+      />
+      {/* Confirm sign out while offline or with pending changes */}
+      <ConfirmDialog
+        open={confirmOfflineSignOut}
+        title="¿Cerrar sesión ahora?"
+        description={
+          !isOnline
+            ? 'Ahora mismo estás sin conexión. Si cierras sesión necesitarás conexión a internet para volver a iniciar sesión y entrar en tus listas.'
+            : 'Hay cambios pendientes de sincronizarse con Firebase. Espera unos segundos o confirma si quieres cerrar sesión igualmente.'
+        }
+        confirmLabel="Cerrar sesión"
+        onCancel={() => setConfirmOfflineSignOut(false)}
+        onConfirm={async () => {
+          setConfirmOfflineSignOut(false);
+          await signOut();
         }}
       />
     </div>

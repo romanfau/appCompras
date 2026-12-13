@@ -1,7 +1,6 @@
 export type SortMode = 'updatedAt' | 'alpha';
 export type HistorySortMode = 'lastCheckedAt' | 'updatedAt' | 'alpha';
 export type ViewTab = 'todo' | 'list' | 'favorites' | 'settings';
-export type StorageMode = 'firebase' | 'local';
 
 export interface ShoppingList {
   id: string;

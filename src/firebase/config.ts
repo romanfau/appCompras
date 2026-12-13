@@ -1,5 +1,13 @@
 import { initializeApp, getApps, type FirebaseApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider, type Auth } from 'firebase/auth';
+import {
+  browserLocalPersistence,
+  browserPopupRedirectResolver,
+  getAuth,
+  GoogleAuthProvider,
+  indexedDBLocalPersistence,
+  initializeAuth,
+  type Auth,
+} from 'firebase/auth';
 import {
   doc,
   getDocFromServer,
@@ -18,8 +26,8 @@ import appletFirebaseConfig from '../../firebase-applet-config.json';
  * Por defecto se cargan las credenciales de `firebase-applet-config.json`.
  * Si deseas usar tu propio proyecto de Firebase manualmente, rellena
  * `CUSTOM_FIREBASE_CONFIG` (o edita `firebase-applet-config.json`).
- * Si `apiKey` y `projectId` están vacíos, la app funcionará automáticamente
- * en modo local con `localStorage` sin requerir inicio de sesión.
+ * La sesión de Google y los datos de Firestore se persisten en IndexedDB
+ * para permitir abrir y modificar las listas sin conexión a internet.
  */
 interface FirebaseWebConfig {
   apiKey: string;
@@ -97,7 +105,17 @@ let offlinePersistenceEnabled = false;
 
 if (isFirebaseConfigured) {
   app = getApps().length > 0 ? getApps()[0] : initializeApp(resolvedConfig);
-  auth = getAuth(app);
+
+  // Explicit persistent auth storage so the signed-in session restores offline without network
+  try {
+    auth = initializeAuth(app, {
+      persistence: [indexedDBLocalPersistence, browserLocalPersistence],
+      popupRedirectResolver: browserPopupRedirectResolver,
+    });
+  } catch {
+    auth = getAuth(app);
+  }
+
   googleProvider = new GoogleAuthProvider();
   googleProvider.setCustomParameters({ prompt: 'select_account' });
 
@@ -126,6 +144,7 @@ export { app, auth, db, googleProvider, offlinePersistenceEnabled };
 // ============================================================================
 async function testConnection() {
   if (!db) return;
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return;
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {

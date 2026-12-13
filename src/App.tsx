@@ -5,12 +5,12 @@ import {
   Plus,
   Settings,
   Star,
-  User as UserIcon,
 } from 'lucide-react';
 import type { EnrichedEntry, ShoppingList, ViewTab } from './types/shopping';
 import { ShoppingProvider, useShoppingStore } from './store/useShoppingStore';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ConnectivityBadge, OfflineBanner } from './components/ConnectivityBadge';
+import { LoginView } from './components/LoginView';
 import { ShoppingListView } from './components/ShoppingListView';
 import { FavoritesView } from './components/FavoritesView';
 import { SettingsView } from './components/SettingsView';
@@ -57,8 +57,6 @@ const AppShell: React.FC = () => {
     authReady,
     authBusy,
     isLoadingData,
-    isFirebaseConfigured,
-    signInWithGoogle,
     lists,
     products,
     entries,
@@ -77,13 +75,13 @@ const AppShell: React.FC = () => {
 
   // If the currently viewed location gets deleted (once auth & lists are loaded), fall back cleanly to Todo
   useEffect(() => {
-    if (!authReady || isLoadingData) return;
+    if (!authReady || !user || isLoadingData) return;
     if (activeTab === 'list' && selectedListId && !lists.some((l) => l.id === selectedListId)) {
       setSelectedListId(null);
       setActiveTab('todo');
       saveLastView({ tab: 'todo' });
     }
-  }, [authReady, isLoadingData, activeTab, selectedListId, lists]);
+  }, [authReady, user, isLoadingData, activeTab, selectedListId, lists]);
 
   // Pending counts by location & totals
   const countByList = useMemo(() => {
@@ -159,12 +157,33 @@ const AppShell: React.FC = () => {
     .join('');
 
   const handleAvatarClick = () => {
-    if (!user && isFirebaseConfigured) {
-      void signInWithGoogle();
-    } else {
-      setActiveTab('settings');
-    }
+    setActiveTab('settings');
   };
+
+  // While Firebase Auth restores the persisted IndexedDB session (online or offline), show a clean splash
+  if (!authReady) {
+    return (
+      <div className="min-h-screen bg-[#F7F8F7] text-[#141816] flex flex-col items-center justify-center gap-3 p-6">
+        <div className="w-12 h-12 rounded-2xl bg-emerald-700 text-white flex items-center justify-center shadow-sm">
+          <CheckSquare className="w-6 h-6 stroke-[2.25]" />
+        </div>
+        <span className="font-display text-lg font-extrabold tracking-tight text-zinc-900">
+          appCompras
+        </span>
+        <span className="text-xs text-zinc-500">Cargando sesión...</span>
+      </div>
+    );
+  }
+
+  // Require Google Sign-In on first launch (no local fallback mode)
+  if (!user) {
+    return (
+      <>
+        <LoginView />
+        <ToastContainer />
+      </>
+    );
+  }
 
   const renderTopMenuItems = () => (
     <>
@@ -303,36 +322,20 @@ const AppShell: React.FC = () => {
               type="button"
               disabled={authBusy}
               onClick={handleAvatarClick}
-              title={
-                user
-                  ? `${user.displayName || 'Usuario'} (${user.email || ''})`
-                  : isFirebaseConfigured
-                    ? 'Iniciar sesión con Google'
-                    : 'Cuenta y sincronización'
-              }
-              aria-label={
-                user
-                  ? `Cuenta de ${user.displayName || user.email || 'usuario'}`
-                  : 'Iniciar sesión con Google'
-              }
+              title={`${user.displayName || 'Usuario'} (${user.email || ''})`}
+              aria-label={`Cuenta de ${user.displayName || user.email || 'usuario'}`}
               className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full hover:bg-zinc-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
             >
-              {user ? (
-                user.photoURL ? (
-                  <img
-                    src={user.photoURL}
-                    alt={user.displayName ?? 'Usuario'}
-                    referrerPolicy="no-referrer"
-                    className="w-8 h-8 rounded-full object-cover border border-zinc-200"
-                  />
-                ) : (
-                  <span className="w-8 h-8 rounded-full bg-emerald-700 text-white text-xs font-bold flex items-center justify-center">
-                    {userInitials}
-                  </span>
-                )
+              {user.photoURL ? (
+                <img
+                  src={user.photoURL}
+                  alt={user.displayName ?? 'Usuario'}
+                  referrerPolicy="no-referrer"
+                  className="w-8 h-8 rounded-full object-cover border border-zinc-200"
+                />
               ) : (
-                <span className="w-8 h-8 rounded-full bg-zinc-100 border border-zinc-200 text-zinc-600 flex items-center justify-center">
-                  <UserIcon className="w-4 h-4" />
+                <span className="w-8 h-8 rounded-full bg-emerald-700 text-white text-xs font-bold flex items-center justify-center">
+                  {userInitials}
                 </span>
               )}
             </button>

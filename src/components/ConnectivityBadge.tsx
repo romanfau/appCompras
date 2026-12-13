@@ -1,5 +1,5 @@
 import React from 'react';
-import { Cloud, CloudOff, HardDrive, RefreshCw, WifiOff } from 'lucide-react';
+import { Cloud, CloudOff, RefreshCw, WifiOff } from 'lucide-react';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { useShoppingStore } from '../store/useShoppingStore';
 
@@ -13,7 +13,7 @@ export const ConnectivityBadge: React.FC<ConnectivityBadgeProps> = ({
   onClick,
 }) => {
   const isOnline = useOnlineStatus();
-  const { storageMode, hasPendingWrites } = useShoppingStore();
+  const { hasPendingWrites } = useShoppingStore();
 
   let icon: React.ReactNode;
   let label: string;
@@ -23,23 +23,19 @@ export const ConnectivityBadge: React.FC<ConnectivityBadgeProps> = ({
   if (!isOnline) {
     icon = <WifiOff className="w-3.5 h-3.5 shrink-0" />;
     label = compact ? 'Sin conexión' : 'Sin conexión · Guardado local';
-    fullTitle = 'Sin conexión a internet — los cambios se guardan localmente y se sincronizarán al recuperar cobertura';
+    fullTitle =
+      'Sin conexión a internet — los cambios se guardan en este dispositivo y se sincronizarán al recuperar cobertura';
     toneClass = 'text-amber-700 bg-amber-50/90 border-amber-200/80';
-  } else if (storageMode === 'firebase' && hasPendingWrites) {
+  } else if (hasPendingWrites) {
     icon = <RefreshCw className="w-3.5 h-3.5 shrink-0 animate-spin" />;
     label = compact ? 'Sincronizando' : 'Sincronizando cambios...';
-    fullTitle = 'Subiendo cambios guardados localmente a Firebase Firestore';
+    fullTitle = 'Subiendo cambios guardados offline a Firebase Firestore';
     toneClass = 'text-emerald-700 bg-emerald-50/80 border-emerald-200/70';
-  } else if (storageMode === 'firebase') {
+  } else {
     icon = <Cloud className="w-3.5 h-3.5 shrink-0" />;
     label = compact ? 'En línea' : 'En línea · Sincronizado';
     fullTitle = 'Conectado en tiempo real a Firebase Firestore con caché offline activa';
     toneClass = 'text-emerald-800 bg-emerald-50/70 border-emerald-200/70';
-  } else {
-    icon = <HardDrive className="w-3.5 h-3.5 shrink-0" />;
-    label = compact ? 'Local' : 'En línea · Modo local';
-    fullTitle = 'Almacenamiento local en este dispositivo. Inicia sesión en Configuración para sincronizar con Firebase.';
-    toneClass = 'text-zinc-600 bg-zinc-100/80 border-zinc-200/80';
   }
 
   const content = (
@@ -70,7 +66,6 @@ export const ConnectivityBadge: React.FC<ConnectivityBadgeProps> = ({
 
 export const OfflineBanner: React.FC = () => {
   const isOnline = useOnlineStatus();
-  const { storageMode } = useShoppingStore();
 
   if (isOnline) return null;
 
@@ -82,8 +77,8 @@ export const OfflineBanner: React.FC = () => {
     >
       <CloudOff className="w-3.5 h-3.5 shrink-0 text-amber-700" />
       <span>
-        <strong>Sin conexión</strong> — cambios guardados localmente
-        {storageMode === 'firebase' ? ' (se sincronizarán al recuperar cobertura).' : '.'}
+        <strong>Sin conexión</strong> — los cambios se guardan en este dispositivo y se sincronizarán
+        al recuperar internet.
       </span>
     </div>
   );

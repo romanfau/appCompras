@@ -38,7 +38,6 @@ import {
   type ListEntry,
   type ShoppingList,
   type SortMode,
-  type StorageMode,
   type ToastMessage,
   type UserSettings,
 } from '../types/shopping';
@@ -50,71 +49,6 @@ import {
   sanitizeName,
   sanitizeQuantity,
 } from '../utils/normalize';
-
-const LOCAL_STORAGE_KEY = 'appCompras_local_state_v1';
-const LOCAL_OWNER_ID = 'local_user';
-
-interface LocalStoreState {
-  lists: ShoppingList[];
-  products: CatalogProduct[];
-  entries: ListEntry[];
-  settings: UserSettings;
-}
-
-function createInitialLocalState(): LocalStoreState {
-  const now = Date.now();
-  const lists: ShoppingList[] = DEFAULT_LOCATIONS.map((loc) => ({
-    id: `lst_loc_${loc.slug}`,
-    ownerId: LOCAL_OWNER_ID,
-    name: loc.name,
-    color: loc.color,
-    order: loc.order,
-    createdAt: now,
-    updatedAt: now,
-  }));
-  return {
-    lists,
-    products: [],
-    entries: [],
-    settings: {
-      defaultSort: 'updatedAt',
-      seededDefaults: true,
-    },
-  };
-}
-
-function loadLocalState(): LocalStoreState {
-  try {
-    const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
-    if (!raw) {
-      const initial = createInitialLocalState();
-      localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(initial));
-      return initial;
-    }
-    const parsed = JSON.parse(raw) as Partial<LocalStoreState>;
-    const lists = Array.isArray(parsed.lists) ? parsed.lists : [];
-    const products = Array.isArray(parsed.products) ? parsed.products : [];
-    const entries = Array.isArray(parsed.entries) ? parsed.entries : [];
-    const settings: UserSettings = {
-      defaultSort: parsed.settings?.defaultSort === 'alpha' ? 'alpha' : 'updatedAt',
-      seededDefaults: parsed.settings?.seededDefaults ?? true,
-    };
-    if (lists.length === 0 && !settings.seededDefaults) {
-      return createInitialLocalState();
-    }
-    return { lists, products, entries, settings };
-  } catch {
-    return createInitialLocalState();
-  }
-}
-
-function saveLocalState(state: LocalStoreState) {
-  try {
-    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(state));
-  } catch (err) {
-    console.error('Error guardando estado local:', err);
-  }
-}
 
 function toMillis(value: unknown, fallback = Date.now()): number {
   if (value instanceof Timestamp) return value.toMillis();
@@ -136,6 +70,31 @@ function toNullableMillis(value: unknown): number | null {
   return null;
 }
 
+/**
+ * Fires a Firestore mutation that immediately persists to IndexedDB local cache.
+ * When offline (or with poor signal), Firestore queues the write locally and syncs
+ * automatically upon reconnection; we must not block the UI awaiting server ACK.
+ * Delayed server errors are still caught and surfaced via handleFirestoreError.
+ */
+function commitFirestoreWrite(
+  writePromise: Promise<void>,
+  operationType: OperationType,
+  path: string
+): Promise<void> {
+  const guarded = writePromise.catch((err) => {
+    handleFirestoreError(err, operationType, path);
+  });
+
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return Promise.resolve();
+  }
+
+  return Promise.race([
+    guarded,
+    new Promise<void>((resolve) => window.setTimeout(resolve, 450)),
+  ]);
+}
+
 export interface AddProductInput {
   name: string;
   existingProductId?: string;
@@ -145,12 +104,11 @@ export interface AddProductInput {
 }
 
 interface ShoppingContextValue {
-  // Auth & storage state
+  // Auth & sync state
   user: User | null;
   authReady: boolean;
   authBusy: boolean;
   authError: string | null;
-  storageMode: StorageMode;
   isFirebaseConfigured: boolean;
   hasPendingWrites: boolean;
   isFromCache: boolean;
@@ -199,10 +157,7 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [authBusy, setAuthBusy] = useState<boolean>(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
-  // Local fallback state
-  const [localState, setLocalState] = useState<LocalStoreState>(() => loadLocalState());
-
-  // Cloud Firestore state
+  // Cloud Firestore state (backed by IndexedDB offline persistence)
   const [cloudLists, setCloudLists] = useState<ShoppingList[]>([]);
   const [cloudProducts, setCloudProducts] = useState<CatalogProduct[]>([]);
   const [cloudEntries, setCloudEntries] = useState<ListEntry[]>([]);
@@ -247,19 +202,7 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     []
   );
 
-  // Persist local state changes
-  const updateLocalState = useCallback((updater: (prev: LocalStoreState) => LocalStoreState) => {
-    setLocalState((prev) => {
-      const next = updater(prev);
-      saveLocalState(next);
-      return next;
-    });
-  }, []);
-
-  // Active storage mode: Firebase when configured AND user signed in, otherwise localStorage fallback
-  const storageMode: StorageMode = isFirebaseConfigured && user && db ? 'firebase' : 'local';
-
-  // Auth listener
+  // Auth listener (restores persisted user directly from IndexedDB even when offline)
   useEffect(() => {
     if (!isFirebaseConfigured || !auth) {
       setAuthReady(true);
@@ -286,6 +229,8 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setCloudEntries([]);
         setCloudSettings({ defaultSort: 'updatedAt', seededDefaults: false });
         setCloudLoadedFlags({ lists: false, products: false, entries: false, settings: false });
+        setHasPendingWrites(false);
+        setIsFromCache(false);
         seedingRef.current = false;
       }
       setAuthReady(true);
@@ -294,9 +239,9 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return () => unsubscribe();
   }, []);
 
-  // Firestore real-time listeners (ONLY when auth is ready and user is authenticated)
+  // Firestore real-time listeners (reads immediately from IndexedDB cache when offline)
   useEffect(() => {
-    if (storageMode !== 'firebase' || !user || !db) return;
+    if (!isFirebaseConfigured || !user || !db) return;
 
     const uid = user.uid;
     const firestore = db;
@@ -335,7 +280,7 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         cacheFlags.lists = snapshot.metadata.fromCache;
         syncMeta();
         const items: ShoppingList[] = snapshot.docs.map((d) => {
-          const data = d.data() as DocumentData;
+          const data = d.data({ serverTimestamps: 'estimate' }) as DocumentData;
           return {
             id: d.id,
             ownerId: String(data.ownerId ?? uid),
@@ -363,7 +308,7 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         cacheFlags.products = snapshot.metadata.fromCache;
         syncMeta();
         const items: CatalogProduct[] = snapshot.docs.map((d) => {
-          const data = d.data() as DocumentData;
+          const data = d.data({ serverTimestamps: 'estimate' }) as DocumentData;
           return {
             id: d.id,
             ownerId: String(data.ownerId ?? uid),
@@ -391,7 +336,7 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         cacheFlags.entries = snapshot.metadata.fromCache;
         syncMeta();
         const items: ListEntry[] = snapshot.docs.map((d) => {
-          const data = d.data() as DocumentData;
+          const data = d.data({ serverTimestamps: 'estimate' }) as DocumentData;
           return {
             id: d.id,
             ownerId: String(data.ownerId ?? uid),
@@ -418,7 +363,7 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         cacheFlags.settings = snapshot.metadata.fromCache;
         syncMeta();
         if (snapshot.exists()) {
-          const data = snapshot.data() as DocumentData;
+          const data = snapshot.data({ serverTimestamps: 'estimate' }) as DocumentData;
           setCloudSettings({
             defaultSort: data.defaultSort === 'alpha' ? 'alpha' : 'updatedAt',
             seededDefaults: Boolean(data.seededDefaults),
@@ -442,11 +387,12 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       unsubEntries();
       unsubSettings();
     };
-  }, [storageMode, user]);
+  }, [user]);
 
-  // Seed default locations (SanAgus, Sejas) ONCE when a brand-new authenticated user connects
+  // Seed default locations (SanAgus, Sejas) ONCE when a brand-new authenticated user connects online
   useEffect(() => {
-    if (storageMode !== 'firebase' || !user || !db) return;
+    if (!isFirebaseConfigured || !user || !db) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
     if (!cloudLoadedFlags.lists || !cloudLoadedFlags.settings) return;
     if (cloudSettings.seededDefaults || cloudLists.length > 0 || seedingRef.current) return;
 
@@ -486,18 +432,18 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         handleFirestoreError(err, OperationType.WRITE, COLLECTIONS.LISTS);
       }
     })();
-  }, [storageMode, user, cloudLoadedFlags.lists, cloudLoadedFlags.settings, cloudSettings.seededDefaults, cloudLists.length]);
+  }, [user, cloudLoadedFlags.lists, cloudLoadedFlags.settings, cloudSettings.seededDefaults, cloudLists.length]);
 
-  const lists = useMemo(() => {
-    const source = storageMode === 'firebase' ? cloudLists : localState.lists;
-    return [...source].sort((a, b) => a.order - b.order || a.createdAt - b.createdAt);
-  }, [storageMode, cloudLists, localState.lists]);
+  const lists = useMemo(
+    () => [...cloudLists].sort((a, b) => a.order - b.order || a.createdAt - b.createdAt),
+    [cloudLists]
+  );
 
-  const products = storageMode === 'firebase' ? cloudProducts : localState.products;
-  const entries = storageMode === 'firebase' ? cloudEntries : localState.entries;
-  const settings = storageMode === 'firebase' ? cloudSettings : localState.settings;
+  const products = cloudProducts;
+  const entries = cloudEntries;
+  const settings = cloudSettings;
   const isLoadingData =
-    storageMode === 'firebase' &&
+    Boolean(user) &&
     (!cloudLoadedFlags.lists || !cloudLoadedFlags.products || !cloudLoadedFlags.entries);
 
   // =========================================================================
@@ -505,10 +451,11 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   // =========================================================================
   const signInWithGoogle = useCallback(async () => {
     if (!isFirebaseConfigured || !auth || !googleProvider) {
-      pushToast({
-        message: 'Firebase no está configurado. Usando modo local.',
-        tone: 'warning',
-      });
+      setAuthError('Firebase no está configurado en esta aplicación.');
+      return;
+    }
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setAuthError('Necesitas conexión a internet para iniciar sesión por primera vez.');
       return;
     }
     setAuthBusy(true);
@@ -531,7 +478,11 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
         // Silent cancel
       } else if (code === 'auth/popup-blocked') {
-        setAuthError('El navegador bloqueó la ventana de Google. Permite ventanas emergentes e inténtalo de nuevo.');
+        setAuthError(
+          'El navegador bloqueó la ventana de Google. Permite ventanas emergentes e inténtalo de nuevo.'
+        );
+      } else if (code === 'auth/network-request-failed') {
+        setAuthError('Sin conexión a internet. Conéctate para iniciar sesión por primera vez.');
       } else {
         setAuthError('No se pudo iniciar sesión con Google. Revisa tu conexión e inténtalo de nuevo.');
       }
@@ -546,7 +497,7 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     try {
       await firebaseSignOut(auth);
       pushToast({
-        message: 'Sesión cerrada. Ahora estás en modo local.',
+        message: 'Sesión cerrada.',
         tone: 'neutral',
       });
     } finally {
@@ -559,6 +510,7 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   // =========================================================================
   const createList = useCallback(
     async (rawName: string, rawColor: string): Promise<ShoppingList | null> => {
+      if (!user || !db) return null;
       const name = sanitizeName(rawName, FIELD_LIMITS.LIST_NAME_MAX);
       if (!name) {
         pushToast({ message: 'Escribe un nombre para la ubicación.', tone: 'warning' });
@@ -570,56 +522,48 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         return null;
       }
       const color = sanitizeHexColor(rawColor);
-      const nextOrder = lists.length > 0 ? Math.min(10000, Math.max(...lists.map((l) => l.order)) + 1) : 0;
+      const nextOrder =
+        lists.length > 0 ? Math.min(10000, Math.max(...lists.map((l) => l.order)) + 1) : 0;
 
-      if (storageMode === 'firebase' && user && db) {
-        const listId = makeSafeId('lst', user.uid);
-        const now = Date.now();
-        try {
-          await setDoc(doc(db, COLLECTIONS.LISTS, listId), {
-            id: listId,
-            ownerId: user.uid,
-            name,
-            color,
-            order: Math.floor(nextOrder),
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-          pushToast({ message: `Ubicación "${name}" creada.`, tone: 'success' });
-          return { id: listId, ownerId: user.uid, name, color, order: nextOrder, createdAt: now, updatedAt: now };
-        } catch (err) {
-          handleFirestoreError(err, OperationType.CREATE, `${COLLECTIONS.LISTS}/${listId}`);
-        }
-      } else {
-        const listId = makeSafeId('lst', 'loc');
-        const now = Date.now();
-        const created: ShoppingList = {
+      const listId = makeSafeId('lst', user.uid);
+      const now = Date.now();
+      await commitFirestoreWrite(
+        setDoc(doc(db, COLLECTIONS.LISTS, listId), {
           id: listId,
-          ownerId: LOCAL_OWNER_ID,
+          ownerId: user.uid,
           name,
           color,
-          order: nextOrder,
-          createdAt: now,
-          updatedAt: now,
-        };
-        updateLocalState((prev) => ({
-          ...prev,
-          lists: [...prev.lists, created],
-        }));
-        pushToast({ message: `Ubicación "${name}" creada.`, tone: 'success' });
-        return created;
-      }
+          order: Math.floor(nextOrder),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        }),
+        OperationType.CREATE,
+        `${COLLECTIONS.LISTS}/${listId}`
+      );
+      pushToast({ message: `Ubicación "${name}" creada.`, tone: 'success' });
+      return {
+        id: listId,
+        ownerId: user.uid,
+        name,
+        color,
+        order: nextOrder,
+        createdAt: now,
+        updatedAt: now,
+      };
     },
-    [lists, storageMode, user, pushToast, updateLocalState]
+    [lists, user, pushToast]
   );
 
   const updateList = useCallback(
     async (listId: string, updates: { name?: string; color?: string }): Promise<boolean> => {
+      if (!user || !db) return false;
       const target = lists.find((l) => l.id === listId);
       if (!target) return false;
 
       const nextName =
-        updates.name !== undefined ? sanitizeName(updates.name, FIELD_LIMITS.LIST_NAME_MAX) : target.name;
+        updates.name !== undefined
+          ? sanitizeName(updates.name, FIELD_LIMITS.LIST_NAME_MAX)
+          : target.name;
       if (!nextName) {
         pushToast({ message: 'El nombre de la ubicación no puede estar vacío.', tone: 'warning' });
         return false;
@@ -629,37 +573,27 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         pushToast({ message: `Ya existe otra ubicación llamada "${nextName}".`, tone: 'warning' });
         return false;
       }
-      const nextColor = updates.color !== undefined ? sanitizeHexColor(updates.color) : target.color;
+      const nextColor =
+        updates.color !== undefined ? sanitizeHexColor(updates.color) : target.color;
 
-      if (storageMode === 'firebase' && user && db) {
-        try {
-          await updateDoc(doc(db, COLLECTIONS.LISTS, listId), {
-            name: nextName,
-            color: nextColor,
-            updatedAt: serverTimestamp(),
-          });
-          pushToast({ message: `Ubicación "${nextName}" actualizada.`, tone: 'success' });
-          return true;
-        } catch (err) {
-          handleFirestoreError(err, OperationType.UPDATE, `${COLLECTIONS.LISTS}/${listId}`);
-        }
-      } else {
-        const now = Date.now();
-        updateLocalState((prev) => ({
-          ...prev,
-          lists: prev.lists.map((l) =>
-            l.id === listId ? { ...l, name: nextName, color: nextColor, updatedAt: now } : l
-          ),
-        }));
-        pushToast({ message: `Ubicación "${nextName}" actualizada.`, tone: 'success' });
-        return true;
-      }
+      await commitFirestoreWrite(
+        updateDoc(doc(db, COLLECTIONS.LISTS, listId), {
+          name: nextName,
+          color: nextColor,
+          updatedAt: serverTimestamp(),
+        }),
+        OperationType.UPDATE,
+        `${COLLECTIONS.LISTS}/${listId}`
+      );
+      pushToast({ message: `Ubicación "${nextName}" actualizada.`, tone: 'success' });
+      return true;
     },
-    [lists, storageMode, user, pushToast, updateLocalState]
+    [lists, user, pushToast]
   );
 
   const reorderList = useCallback(
     async (listId: string, direction: 'up' | 'down') => {
+      if (!user || !db) return;
       const idx = lists.findIndex((l) => l.id === listId);
       if (idx === -1) return;
       const swapIdx = direction === 'up' ? idx - 1 : idx + 1;
@@ -670,64 +604,40 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       reordered[idx] = reordered[swapIdx];
       reordered[swapIdx] = temp;
 
-      if (storageMode === 'firebase' && user && db) {
-        try {
-          const batch = writeBatch(db);
-          reordered.forEach((item, index) => {
-            if (item.order !== index) {
-              batch.update(doc(db!, COLLECTIONS.LISTS, item.id), {
-                order: index,
-                updatedAt: serverTimestamp(),
-              });
-            }
-          });
-          await batch.commit();
-        } catch (err) {
-          handleFirestoreError(err, OperationType.UPDATE, COLLECTIONS.LISTS);
-        }
-      } else {
-        const now = Date.now();
-        updateLocalState((prev) => ({
-          ...prev,
-          lists: reordered.map((item, index) => ({
-            ...item,
+      const batch = writeBatch(db);
+      reordered.forEach((item, index) => {
+        if (item.order !== index) {
+          batch.update(doc(db!, COLLECTIONS.LISTS, item.id), {
             order: index,
-            updatedAt: now,
-          })),
-        }));
-      }
+            updatedAt: serverTimestamp(),
+          });
+        }
+      });
+      await commitFirestoreWrite(batch.commit(), OperationType.UPDATE, COLLECTIONS.LISTS);
     },
-    [lists, storageMode, user, updateLocalState]
+    [lists, user]
   );
 
   const deleteList = useCallback(
     async (listId: string) => {
+      if (!user || !db) return;
       const target = lists.find((l) => l.id === listId);
       if (!target) return;
       const affectedEntries = entries.filter((e) => e.listId === listId);
 
-      if (storageMode === 'firebase' && user && db) {
-        try {
-          const batch = writeBatch(db);
-          for (const e of affectedEntries) {
-            batch.delete(doc(db, COLLECTIONS.ENTRIES, e.id));
-          }
-          batch.delete(doc(db, COLLECTIONS.LISTS, listId));
-          await batch.commit();
-          pushToast({ message: `Ubicación "${target.name}" eliminada.`, tone: 'neutral' });
-        } catch (err) {
-          handleFirestoreError(err, OperationType.DELETE, `${COLLECTIONS.LISTS}/${listId}`);
-        }
-      } else {
-        updateLocalState((prev) => ({
-          ...prev,
-          lists: prev.lists.filter((l) => l.id !== listId),
-          entries: prev.entries.filter((e) => e.listId !== listId),
-        }));
-        pushToast({ message: `Ubicación "${target.name}" eliminada.`, tone: 'neutral' });
+      const batch = writeBatch(db);
+      for (const e of affectedEntries) {
+        batch.delete(doc(db, COLLECTIONS.ENTRIES, e.id));
       }
+      batch.delete(doc(db, COLLECTIONS.LISTS, listId));
+      await commitFirestoreWrite(
+        batch.commit(),
+        OperationType.DELETE,
+        `${COLLECTIONS.LISTS}/${listId}`
+      );
+      pushToast({ message: `Ubicación "${target.name}" eliminada.`, tone: 'neutral' });
     },
-    [lists, entries, storageMode, user, pushToast, updateLocalState]
+    [lists, entries, user, pushToast]
   );
 
   // =========================================================================
@@ -735,6 +645,7 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   // =========================================================================
   const addProductToLists = useCallback(
     async (input: AddProductInput): Promise<{ ok: boolean; productId?: string }> => {
+      if (!user || !db) return { ok: false };
       const validListIds = Array.from(
         new Set(input.listIds.filter((id) => lists.some((l) => l.id === id)))
       );
@@ -761,8 +672,7 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           ? products.find((p) => p.id === input.existingProductId)
           : undefined) || products.find((p) => p.normalizedName === normalized);
 
-      const resolvedProductId =
-        existingProduct?.id ?? makeSafeId('prd', storageMode === 'firebase' ? user?.uid : 'loc');
+      const resolvedProductId = existingProduct?.id ?? makeSafeId('prd', user.uid);
       const resolvedProductName = existingProduct?.name ?? cleanedName;
 
       // Classify each target list into: new entry vs already pending (update qty or keep)
@@ -779,7 +689,11 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           (e) => e.listId === listId && e.productId === resolvedProductId
         );
         if (existingEntry) {
-          if (existingEntry.quantity !== quantity && input.quantity !== undefined && input.quantity.trim() !== '') {
+          if (
+            existingEntry.quantity !== quantity &&
+            input.quantity !== undefined &&
+            input.quantity.trim() !== ''
+          ) {
             toUpdateEntries.push(existingEntry);
             updatedListNames.push(listName);
           } else {
@@ -791,126 +705,64 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         }
       }
 
-      if (storageMode === 'firebase' && user && db) {
-        try {
-          const batch = writeBatch(db);
-          let hasWrites = false;
+      const batch = writeBatch(db);
+      let hasWrites = false;
 
-          if (!existingProduct) {
-            batch.set(doc(db, COLLECTIONS.PRODUCTS, resolvedProductId), {
-              id: resolvedProductId,
-              ownerId: user.uid,
-              name: cleanedName,
-              normalizedName: normalized,
-              isFavorite: Boolean(input.isFavorite),
-              lastCheckedAt: null,
-              createdAt: serverTimestamp(),
-              updatedAt: serverTimestamp(),
-            });
-            hasWrites = true;
-          } else if (
-            input.isFavorite !== undefined &&
-            input.isFavorite !== existingProduct.isFavorite
-          ) {
-            batch.update(doc(db, COLLECTIONS.PRODUCTS, resolvedProductId), {
-              isFavorite: input.isFavorite,
-              updatedAt: serverTimestamp(),
-            });
-            hasWrites = true;
-          }
-
-          for (const listId of toCreateListIds) {
-            const entryId = makeEntryId(listId, resolvedProductId);
-            batch.set(doc(db, COLLECTIONS.ENTRIES, entryId), {
-              id: entryId,
-              ownerId: user.uid,
-              listId,
-              productId: resolvedProductId,
-              quantity,
-              createdAt: serverTimestamp(),
-              updatedAt: serverTimestamp(),
-            });
-            hasWrites = true;
-          }
-
-          for (const existingEntry of toUpdateEntries) {
-            batch.update(doc(db, COLLECTIONS.ENTRIES, existingEntry.id), {
-              quantity,
-              updatedAt: serverTimestamp(),
-            });
-            hasWrites = true;
-          }
-
-          if (hasWrites) {
-            await batch.commit();
-          }
-        } catch (err) {
-          handleFirestoreError(err, OperationType.WRITE, COLLECTIONS.ENTRIES);
-        }
-      } else {
-        const now = Date.now();
-        updateLocalState((prev) => {
-          let nextProducts = prev.products;
-          if (!existingProduct) {
-            nextProducts = [
-              ...prev.products,
-              {
-                id: resolvedProductId,
-                ownerId: LOCAL_OWNER_ID,
-                name: cleanedName,
-                normalizedName: normalized,
-                isFavorite: Boolean(input.isFavorite),
-                lastCheckedAt: null,
-                createdAt: now,
-                updatedAt: now,
-              },
-            ];
-          } else if (
-            input.isFavorite !== undefined &&
-            input.isFavorite !== existingProduct.isFavorite
-          ) {
-            nextProducts = prev.products.map((p) =>
-              p.id === resolvedProductId
-                ? { ...p, isFavorite: Boolean(input.isFavorite), updatedAt: now }
-                : p
-            );
-          }
-
-          let nextEntries = prev.entries.map((e) => {
-            if (toUpdateEntries.some((u) => u.id === e.id)) {
-              return { ...e, quantity, updatedAt: now };
-            }
-            return e;
-          });
-
-          for (const listId of toCreateListIds) {
-            const entryId = makeEntryId(listId, resolvedProductId);
-            if (!nextEntries.some((e) => e.id === entryId)) {
-              nextEntries = [
-                ...nextEntries,
-                {
-                  id: entryId,
-                  ownerId: LOCAL_OWNER_ID,
-                  listId,
-                  productId: resolvedProductId,
-                  quantity,
-                  createdAt: now,
-                  updatedAt: now,
-                },
-              ];
-            }
-          }
-
-          return {
-            ...prev,
-            products: nextProducts,
-            entries: nextEntries,
-          };
+      if (!existingProduct) {
+        batch.set(doc(db, COLLECTIONS.PRODUCTS, resolvedProductId), {
+          id: resolvedProductId,
+          ownerId: user.uid,
+          name: cleanedName,
+          normalizedName: normalized,
+          isFavorite: Boolean(input.isFavorite),
+          lastCheckedAt: null,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
         });
+        hasWrites = true;
+      } else if (
+        input.isFavorite !== undefined &&
+        input.isFavorite !== existingProduct.isFavorite
+      ) {
+        batch.update(doc(db, COLLECTIONS.PRODUCTS, resolvedProductId), {
+          isFavorite: input.isFavorite,
+          updatedAt: serverTimestamp(),
+        });
+        hasWrites = true;
       }
 
-      // Informative user feedback (especially on active list duplicate handling)
-      if (addedListNames.length > 0 && updatedListNames.length === 0 && alreadySameListNames.length === 0) {
+      for (const listId of toCreateListIds) {
+        const entryId = makeEntryId(listId, resolvedProductId);
+        batch.set(doc(db, COLLECTIONS.ENTRIES, entryId), {
+          id: entryId,
+          ownerId: user.uid,
+          listId,
+          productId: resolvedProductId,
+          quantity,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        hasWrites = true;
+      }
+
+      for (const existingEntry of toUpdateEntries) {
+        batch.update(doc(db, COLLECTIONS.ENTRIES, existingEntry.id), {
+          quantity,
+          updatedAt: serverTimestamp(),
+        });
+        hasWrites = true;
+      }
+
+      if (hasWrites) {
+        await commitFirestoreWrite(batch.commit(), OperationType.WRITE, COLLECTIONS.ENTRIES);
+      }
+
+      // Informative user feedback
+      if (
+        addedListNames.length > 0 &&
+        updatedListNames.length === 0 &&
+        alreadySameListNames.length === 0
+      ) {
         pushToast({
           message: `"${resolvedProductName}" añadido a ${addedListNames.join(', ')}.`,
           tone: 'success',
@@ -938,55 +790,41 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
       return { ok: true, productId: resolvedProductId };
     },
-    [lists, products, entries, storageMode, user, pushToast, updateLocalState]
+    [lists, products, entries, user, pushToast]
   );
 
   const undoCheckOff = useCallback(
     async (snapshotEntry: ListEntry, previousLastCheckedAt: number | null) => {
-      if (storageMode === 'firebase' && user && db) {
-        try {
-          const batch = writeBatch(db);
-          batch.set(doc(db, COLLECTIONS.ENTRIES, snapshotEntry.id), {
-            id: snapshotEntry.id,
-            ownerId: user.uid,
-            listId: snapshotEntry.listId,
-            productId: snapshotEntry.productId,
-            quantity: sanitizeQuantity(snapshotEntry.quantity),
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-          batch.update(doc(db, COLLECTIONS.PRODUCTS, snapshotEntry.productId), {
-            lastCheckedAt:
-              previousLastCheckedAt !== null
-                ? Timestamp.fromMillis(Math.min(previousLastCheckedAt, Date.now() - 1000))
-                : null,
-            updatedAt: serverTimestamp(),
-          });
-          await batch.commit();
-        } catch (err) {
-          handleFirestoreError(err, OperationType.WRITE, `${COLLECTIONS.ENTRIES}/${snapshotEntry.id}`);
-        }
-      } else {
-        const now = Date.now();
-        updateLocalState((prev) => {
-          const exists = prev.entries.some((e) => e.id === snapshotEntry.id);
-          return {
-            ...prev,
-            entries: exists ? prev.entries : [...prev.entries, { ...snapshotEntry, updatedAt: now }],
-            products: prev.products.map((p) =>
-              p.id === snapshotEntry.productId
-                ? { ...p, lastCheckedAt: previousLastCheckedAt, updatedAt: now }
-                : p
-            ),
-          };
-        });
-      }
+      if (!user || !db) return;
+      const batch = writeBatch(db);
+      batch.set(doc(db, COLLECTIONS.ENTRIES, snapshotEntry.id), {
+        id: snapshotEntry.id,
+        ownerId: user.uid,
+        listId: snapshotEntry.listId,
+        productId: snapshotEntry.productId,
+        quantity: sanitizeQuantity(snapshotEntry.quantity),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      batch.update(doc(db, COLLECTIONS.PRODUCTS, snapshotEntry.productId), {
+        lastCheckedAt:
+          previousLastCheckedAt !== null
+            ? Timestamp.fromMillis(Math.min(previousLastCheckedAt, Date.now() - 1000))
+            : null,
+        updatedAt: serverTimestamp(),
+      });
+      await commitFirestoreWrite(
+        batch.commit(),
+        OperationType.WRITE,
+        `${COLLECTIONS.ENTRIES}/${snapshotEntry.id}`
+      );
     },
-    [storageMode, user, updateLocalState]
+    [user]
   );
 
   const checkOffEntry = useCallback(
     async (entryId: string) => {
+      if (!user || !db) return;
       const targetEntry = entries.find((e) => e.id === entryId);
       if (!targetEntry) return;
 
@@ -994,32 +832,19 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const list = lists.find((l) => l.id === targetEntry.listId);
       const previousLastCheckedAt = product?.lastCheckedAt ?? null;
 
-      if (storageMode === 'firebase' && user && db) {
-        try {
-          const batch = writeBatch(db);
-          batch.delete(doc(db, COLLECTIONS.ENTRIES, entryId));
-          if (product) {
-            batch.update(doc(db, COLLECTIONS.PRODUCTS, product.id), {
-              lastCheckedAt: serverTimestamp(),
-              updatedAt: serverTimestamp(),
-            });
-          }
-          await batch.commit();
-        } catch (err) {
-          handleFirestoreError(err, OperationType.DELETE, `${COLLECTIONS.ENTRIES}/${entryId}`);
-        }
-      } else {
-        const now = Date.now();
-        updateLocalState((prev) => ({
-          ...prev,
-          entries: prev.entries.filter((e) => e.id !== entryId),
-          products: prev.products.map((p) =>
-            p.id === targetEntry.productId
-              ? { ...p, lastCheckedAt: now, updatedAt: now }
-              : p
-          ),
-        }));
+      const batch = writeBatch(db);
+      batch.delete(doc(db, COLLECTIONS.ENTRIES, entryId));
+      if (product) {
+        batch.update(doc(db, COLLECTIONS.PRODUCTS, product.id), {
+          lastCheckedAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
       }
+      await commitFirestoreWrite(
+        batch.commit(),
+        OperationType.DELETE,
+        `${COLLECTIONS.ENTRIES}/${entryId}`
+      );
 
       pushToast(
         {
@@ -1033,68 +858,51 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         4500
       );
     },
-    [entries, products, lists, storageMode, user, updateLocalState, pushToast, undoCheckOff]
+    [entries, products, lists, user, pushToast, undoCheckOff]
   );
 
   const updateEntryQuantity = useCallback(
     async (entryId: string, rawQuantity: string) => {
+      if (!user || !db) return;
       const target = entries.find((e) => e.id === entryId);
       if (!target) return;
       const quantity = sanitizeQuantity(rawQuantity);
       if (quantity === target.quantity) return;
 
-      if (storageMode === 'firebase' && user && db) {
-        try {
-          await updateDoc(doc(db, COLLECTIONS.ENTRIES, entryId), {
-            quantity,
-            updatedAt: serverTimestamp(),
-          });
-        } catch (err) {
-          handleFirestoreError(err, OperationType.UPDATE, `${COLLECTIONS.ENTRIES}/${entryId}`);
-        }
-      } else {
-        const now = Date.now();
-        updateLocalState((prev) => ({
-          ...prev,
-          entries: prev.entries.map((e) =>
-            e.id === entryId ? { ...e, quantity, updatedAt: now } : e
-          ),
-        }));
-      }
+      await commitFirestoreWrite(
+        updateDoc(doc(db, COLLECTIONS.ENTRIES, entryId), {
+          quantity,
+          updatedAt: serverTimestamp(),
+        }),
+        OperationType.UPDATE,
+        `${COLLECTIONS.ENTRIES}/${entryId}`
+      );
     },
-    [entries, storageMode, user, updateLocalState]
+    [entries, user]
   );
 
   const toggleFavorite = useCallback(
     async (productId: string) => {
+      if (!user || !db) return;
       const product = products.find((p) => p.id === productId);
       if (!product) return;
       const nextFav = !product.isFavorite;
 
-      if (storageMode === 'firebase' && user && db) {
-        try {
-          await updateDoc(doc(db, COLLECTIONS.PRODUCTS, productId), {
-            isFavorite: nextFav,
-            updatedAt: serverTimestamp(),
-          });
-        } catch (err) {
-          handleFirestoreError(err, OperationType.UPDATE, `${COLLECTIONS.PRODUCTS}/${productId}`);
-        }
-      } else {
-        const now = Date.now();
-        updateLocalState((prev) => ({
-          ...prev,
-          products: prev.products.map((p) =>
-            p.id === productId ? { ...p, isFavorite: nextFav, updatedAt: now } : p
-          ),
-        }));
-      }
+      await commitFirestoreWrite(
+        updateDoc(doc(db, COLLECTIONS.PRODUCTS, productId), {
+          isFavorite: nextFav,
+          updatedAt: serverTimestamp(),
+        }),
+        OperationType.UPDATE,
+        `${COLLECTIONS.PRODUCTS}/${productId}`
+      );
     },
-    [products, storageMode, user, updateLocalState]
+    [products, user]
   );
 
   const renameProduct = useCallback(
     async (productId: string, rawNewName: string): Promise<boolean> => {
+      if (!user || !db) return false;
       const product = products.find((p) => p.id === productId);
       if (!product) return false;
       const cleanedName = sanitizeName(rawNewName, FIELD_LIMITS.PRODUCT_NAME_MAX);
@@ -1114,69 +922,44 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         return false;
       }
 
-      if (storageMode === 'firebase' && user && db) {
-        try {
-          await updateDoc(doc(db, COLLECTIONS.PRODUCTS, productId), {
-            name: cleanedName,
-            normalizedName,
-            updatedAt: serverTimestamp(),
-          });
-          pushToast({ message: `Producto renombrado a "${cleanedName}".`, tone: 'success' });
-          return true;
-        } catch (err) {
-          handleFirestoreError(err, OperationType.UPDATE, `${COLLECTIONS.PRODUCTS}/${productId}`);
-        }
-      } else {
-        const now = Date.now();
-        updateLocalState((prev) => ({
-          ...prev,
-          products: prev.products.map((p) =>
-            p.id === productId
-              ? { ...p, name: cleanedName, normalizedName, updatedAt: now }
-              : p
-          ),
-        }));
-        pushToast({ message: `Producto renombrado a "${cleanedName}".`, tone: 'success' });
-        return true;
-      }
+      await commitFirestoreWrite(
+        updateDoc(doc(db, COLLECTIONS.PRODUCTS, productId), {
+          name: cleanedName,
+          normalizedName,
+          updatedAt: serverTimestamp(),
+        }),
+        OperationType.UPDATE,
+        `${COLLECTIONS.PRODUCTS}/${productId}`
+      );
+      pushToast({ message: `Producto renombrado a "${cleanedName}".`, tone: 'success' });
+      return true;
     },
-    [products, storageMode, user, pushToast, updateLocalState]
+    [products, user, pushToast]
   );
 
   const deleteProductPermanently = useCallback(
     async (productId: string) => {
+      if (!user || !db) return;
       const product = products.find((p) => p.id === productId);
       if (!product) return;
       const relatedEntries = entries.filter((e) => e.productId === productId);
 
-      if (storageMode === 'firebase' && user && db) {
-        try {
-          const batch = writeBatch(db);
-          for (const e of relatedEntries) {
-            batch.delete(doc(db, COLLECTIONS.ENTRIES, e.id));
-          }
-          batch.delete(doc(db, COLLECTIONS.PRODUCTS, productId));
-          await batch.commit();
-          pushToast({
-            message: `"${product.name}" eliminado definitivamente del catálogo y listas.`,
-            tone: 'neutral',
-          });
-        } catch (err) {
-          handleFirestoreError(err, OperationType.DELETE, `${COLLECTIONS.PRODUCTS}/${productId}`);
-        }
-      } else {
-        updateLocalState((prev) => ({
-          ...prev,
-          products: prev.products.filter((p) => p.id !== productId),
-          entries: prev.entries.filter((e) => e.productId !== productId),
-        }));
-        pushToast({
-          message: `"${product.name}" eliminado definitivamente del catálogo y listas.`,
-          tone: 'neutral',
-        });
+      const batch = writeBatch(db);
+      for (const e of relatedEntries) {
+        batch.delete(doc(db, COLLECTIONS.ENTRIES, e.id));
       }
+      batch.delete(doc(db, COLLECTIONS.PRODUCTS, productId));
+      await commitFirestoreWrite(
+        batch.commit(),
+        OperationType.DELETE,
+        `${COLLECTIONS.PRODUCTS}/${productId}`
+      );
+      pushToast({
+        message: `"${product.name}" eliminado definitivamente del catálogo y listas.`,
+        tone: 'neutral',
+      });
     },
-    [products, entries, storageMode, user, pushToast, updateLocalState]
+    [products, entries, user, pushToast]
   );
 
   // =========================================================================
@@ -1184,53 +967,41 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   // =========================================================================
   const updateDefaultSort = useCallback(
     async (sort: SortMode) => {
-      if (storageMode === 'firebase' && user && db) {
-        const settingsRef = doc(db, COLLECTIONS.SETTINGS, user.uid);
-        try {
-          if (cloudSettings.seededDefaults || lists.length > 0) {
-            await updateDoc(settingsRef, {
+      if (!user || !db) return;
+      const settingsRef = doc(db, COLLECTIONS.SETTINGS, user.uid);
+      const writePromise =
+        cloudSettings.seededDefaults || lists.length > 0
+          ? updateDoc(settingsRef, {
               defaultSort: sort,
               updatedAt: serverTimestamp(),
-            });
-          } else {
-            await setDoc(settingsRef, {
+            }).catch(() =>
+              setDoc(settingsRef, {
+                ownerId: user.uid,
+                defaultSort: sort,
+                seededDefaults: true,
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp(),
+              })
+            )
+          : setDoc(settingsRef, {
               ownerId: user.uid,
               defaultSort: sort,
               seededDefaults: true,
               createdAt: serverTimestamp(),
               updatedAt: serverTimestamp(),
             });
-          }
-          pushToast({
-            message: `Orden predeterminado: ${sort === 'alpha' ? 'Alfabético (A–Z)' : 'Última modificación'}.`,
-            tone: 'success',
-          });
-        } catch (err) {
-          // If settings doc didn't exist yet, create it cleanly
-          try {
-            await setDoc(settingsRef, {
-              ownerId: user.uid,
-              defaultSort: sort,
-              seededDefaults: true,
-              createdAt: serverTimestamp(),
-              updatedAt: serverTimestamp(),
-            });
-          } catch (innerErr) {
-            handleFirestoreError(innerErr, OperationType.WRITE, `${COLLECTIONS.SETTINGS}/${user.uid}`);
-          }
-        }
-      } else {
-        updateLocalState((prev) => ({
-          ...prev,
-          settings: { ...prev.settings, defaultSort: sort },
-        }));
-        pushToast({
-          message: `Orden predeterminado: ${sort === 'alpha' ? 'Alfabético (A–Z)' : 'Última modificación'}.`,
-          tone: 'success',
-        });
-      }
+
+      await commitFirestoreWrite(
+        writePromise,
+        OperationType.WRITE,
+        `${COLLECTIONS.SETTINGS}/${user.uid}`
+      );
+      pushToast({
+        message: `Orden predeterminado: ${sort === 'alpha' ? 'Alfabético (A–Z)' : 'Última modificación'}.`,
+        tone: 'success',
+      });
     },
-    [storageMode, user, cloudSettings.seededDefaults, lists.length, pushToast, updateLocalState]
+    [user, cloudSettings.seededDefaults, lists.length, pushToast]
   );
 
   const exportBackupJson = useCallback((): string => {
@@ -1269,6 +1040,10 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const importBackupJson = useCallback(
     async (jsonText: string): Promise<{ ok: boolean; message: string }> => {
+      if (!user || !db) {
+        return { ok: false, message: 'Debes iniciar sesión para importar datos.' };
+      }
+
       let parsed: Partial<AppBackupPayload>;
       try {
         parsed = JSON.parse(jsonText) as Partial<AppBackupPayload>;
@@ -1288,8 +1063,8 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
 
       const safeSort: SortMode = parsed.settings?.defaultSort === 'alpha' ? 'alpha' : 'updatedAt';
-      const scope = storageMode === 'firebase' && user ? user.uid : 'loc';
-      const ownerId = storageMode === 'firebase' && user ? user.uid : LOCAL_OWNER_ID;
+      const scope = user.uid;
+      const ownerId = user.uid;
       const now = Date.now();
 
       // Map old IDs to fresh safe IDs, deduplicating by normalized name
@@ -1310,7 +1085,10 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           ownerId,
           name,
           color: sanitizeHexColor(String(rawList.color ?? '#059669')),
-          order: typeof rawList.order === 'number' ? Math.max(0, Math.min(10000, Math.floor(rawList.order))) : idx,
+          order:
+            typeof rawList.order === 'number'
+              ? Math.max(0, Math.min(10000, Math.floor(rawList.order)))
+              : idx,
           createdAt: typeof rawList.createdAt === 'number' ? rawList.createdAt : now,
           updatedAt: now,
         });
@@ -1363,141 +1141,112 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         });
       });
 
-      if (storageMode === 'firebase' && user && db) {
-        try {
-          // Commit lists and products first (chunked <= 400 ops), then entries so existsAfter / exists succeed
-          const existingListIds = new Set(lists.map((l) => l.id));
-          const existingProdIds = new Set(products.map((p) => p.id));
-          const existingEntryIds = new Set(entries.map((e) => e.id));
+      // Commit lists and products first (chunked <= 350 ops), then entries so rules existsAfter / exists succeed
+      const existingListIds = new Set(lists.map((l) => l.id));
+      const existingProdIds = new Set(products.map((p) => p.id));
+      const existingEntryIds = new Set(entries.map((e) => e.id));
 
-          const stage1Ops: Array<() => void> = [];
-          const stage2Ops: Array<() => void> = [];
-
-          // Helper to commit arrays of batch writers in chunks
-          const runChunkedBatches = async (
-            items: Array<(batch: ReturnType<typeof writeBatch>) => void>
-          ) => {
-            const CHUNK = 350;
-            for (let i = 0; i < items.length; i += CHUNK) {
-              const batch = writeBatch(db!);
-              items.slice(i, i + CHUNK).forEach((fn) => fn(batch));
-              await batch.commit();
-            }
-          };
-
-          const stage1Writers: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
-          for (const l of importedLists) {
-            if (existingListIds.has(l.id)) {
-              stage1Writers.push((batch) =>
-                batch.update(doc(db!, COLLECTIONS.LISTS, l.id), {
-                  name: l.name,
-                  color: l.color,
-                  order: l.order,
-                  updatedAt: serverTimestamp(),
-                })
-              );
-            } else {
-              stage1Writers.push((batch) =>
-                batch.set(doc(db!, COLLECTIONS.LISTS, l.id), {
-                  id: l.id,
-                  ownerId: user.uid,
-                  name: l.name,
-                  color: l.color,
-                  order: l.order,
-                  createdAt: serverTimestamp(),
-                  updatedAt: serverTimestamp(),
-                })
-              );
-            }
-          }
-
-          for (const p of importedProducts) {
-            if (existingProdIds.has(p.id)) {
-              stage1Writers.push((batch) =>
-                batch.update(doc(db!, COLLECTIONS.PRODUCTS, p.id), {
-                  name: p.name,
-                  normalizedName: p.normalizedName,
-                  isFavorite: p.isFavorite,
-                  updatedAt: serverTimestamp(),
-                })
-              );
-            } else {
-              stage1Writers.push((batch) =>
-                batch.set(doc(db!, COLLECTIONS.PRODUCTS, p.id), {
-                  id: p.id,
-                  ownerId: user.uid,
-                  name: p.name,
-                  normalizedName: p.normalizedName,
-                  isFavorite: p.isFavorite,
-                  lastCheckedAt:
-                    p.lastCheckedAt !== null ? Timestamp.fromMillis(p.lastCheckedAt) : null,
-                  createdAt: serverTimestamp(),
-                  updatedAt: serverTimestamp(),
-                })
-              );
-            }
-          }
-
-          const stage2Writers: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
-          for (const e of importedEntries) {
-            if (existingEntryIds.has(e.id)) {
-              stage2Writers.push((batch) =>
-                batch.update(doc(db!, COLLECTIONS.ENTRIES, e.id), {
-                  quantity: e.quantity,
-                  updatedAt: serverTimestamp(),
-                })
-              );
-            } else {
-              stage2Writers.push((batch) =>
-                batch.set(doc(db!, COLLECTIONS.ENTRIES, e.id), {
-                  id: e.id,
-                  ownerId: user.uid,
-                  listId: e.listId,
-                  productId: e.productId,
-                  quantity: e.quantity,
-                  createdAt: serverTimestamp(),
-                  updatedAt: serverTimestamp(),
-                })
-              );
-            }
-          }
-
-          void stage1Ops;
-          void stage2Ops;
-          await runChunkedBatches(stage1Writers);
-          await runChunkedBatches(stage2Writers);
-          await updateDefaultSort(safeSort);
-        } catch (err) {
-          handleFirestoreError(err, OperationType.WRITE, COLLECTIONS.PRODUCTS);
+      const runChunkedBatches = async (
+        items: Array<(batch: ReturnType<typeof writeBatch>) => void>
+      ) => {
+        const CHUNK = 350;
+        for (let i = 0; i < items.length; i += CHUNK) {
+          const batch = writeBatch(db!);
+          items.slice(i, i + CHUNK).forEach((fn) => fn(batch));
+          await commitFirestoreWrite(batch.commit(), OperationType.WRITE, COLLECTIONS.PRODUCTS);
         }
-      } else {
-        updateLocalState((prev) => {
-          const listMap = new Map(prev.lists.map((l) => [l.id, l]));
-          importedLists.forEach((l) => listMap.set(l.id, l));
+      };
 
-          const prodMap = new Map(prev.products.map((p) => [p.id, p]));
-          importedProducts.forEach((p) => prodMap.set(p.id, p));
-
-          const entryMap = new Map(prev.entries.map((e) => [e.id, e]));
-          importedEntries.forEach((e) => entryMap.set(e.id, e));
-
-          return {
-            lists: Array.from(listMap.values()),
-            products: Array.from(prodMap.values()),
-            entries: Array.from(entryMap.values()),
-            settings: { defaultSort: safeSort, seededDefaults: true },
-          };
-        });
+      const stage1Writers: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
+      for (const l of importedLists) {
+        if (existingListIds.has(l.id)) {
+          stage1Writers.push((batch) =>
+            batch.update(doc(db!, COLLECTIONS.LISTS, l.id), {
+              name: l.name,
+              color: l.color,
+              order: l.order,
+              updatedAt: serverTimestamp(),
+            })
+          );
+        } else {
+          stage1Writers.push((batch) =>
+            batch.set(doc(db!, COLLECTIONS.LISTS, l.id), {
+              id: l.id,
+              ownerId: user.uid,
+              name: l.name,
+              color: l.color,
+              order: l.order,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            })
+          );
+        }
       }
+
+      for (const p of importedProducts) {
+        if (existingProdIds.has(p.id)) {
+          stage1Writers.push((batch) =>
+            batch.update(doc(db!, COLLECTIONS.PRODUCTS, p.id), {
+              name: p.name,
+              normalizedName: p.normalizedName,
+              isFavorite: p.isFavorite,
+              updatedAt: serverTimestamp(),
+            })
+          );
+        } else {
+          stage1Writers.push((batch) =>
+            batch.set(doc(db!, COLLECTIONS.PRODUCTS, p.id), {
+              id: p.id,
+              ownerId: user.uid,
+              name: p.name,
+              normalizedName: p.normalizedName,
+              isFavorite: p.isFavorite,
+              lastCheckedAt:
+                p.lastCheckedAt !== null ? Timestamp.fromMillis(p.lastCheckedAt) : null,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            })
+          );
+        }
+      }
+
+      const stage2Writers: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
+      for (const e of importedEntries) {
+        if (existingEntryIds.has(e.id)) {
+          stage2Writers.push((batch) =>
+            batch.update(doc(db!, COLLECTIONS.ENTRIES, e.id), {
+              quantity: e.quantity,
+              updatedAt: serverTimestamp(),
+            })
+          );
+        } else {
+          stage2Writers.push((batch) =>
+            batch.set(doc(db!, COLLECTIONS.ENTRIES, e.id), {
+              id: e.id,
+              ownerId: user.uid,
+              listId: e.listId,
+              productId: e.productId,
+              quantity: e.quantity,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            })
+          );
+        }
+      }
+
+      await runChunkedBatches(stage1Writers);
+      await runChunkedBatches(stage2Writers);
+      await updateDefaultSort(safeSort);
 
       const summary = `Importados ${importedLists.length} ubicaciones, ${importedProducts.length} productos y ${importedEntries.length} pendientes.`;
       pushToast({ message: summary, tone: 'success' });
       return { ok: true, message: summary };
     },
-    [lists, products, entries, storageMode, user, pushToast, updateLocalState, updateDefaultSort]
+    [lists, products, entries, user, pushToast, updateDefaultSort]
   );
 
   const loadSampleData = useCallback(async () => {
+    if (!user || !db) return;
     const sanAgus = lists.find((l) => normalizeProductName(l.name) === 'sanagus') ?? lists[0];
     const sejas =
       lists.find((l) => normalizeProductName(l.name) === 'sejas') ?? lists[1] ?? lists[0];
@@ -1526,120 +1275,60 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       { name: 'Plátanos de Canarias', quantity: '1 kg', listIds: [], isFavorite: true, boughtAgoHours: 48 },
     ];
 
-    const scope = storageMode === 'firebase' && user ? user.uid : 'loc';
-    const ownerId = storageMode === 'firebase' && user ? user.uid : LOCAL_OWNER_ID;
+    const scope = user.uid;
+    const ownerId = user.uid;
     const now = Date.now();
 
-    if (storageMode === 'firebase' && user && db) {
-      try {
-        const batch = writeBatch(db);
-        const existingNormMap = new Map(products.map((p) => [p.normalizedName, p]));
-        const existingEntrySet = new Set(entries.map((e) => e.id));
+    const batch = writeBatch(db);
+    const existingNormMap = new Map(products.map((p) => [p.normalizedName, p]));
+    const existingEntrySet = new Set(entries.map((e) => e.id));
 
-        for (const item of sampleItems) {
-          const norm = normalizeProductName(item.name);
-          let productId = existingNormMap.get(norm)?.id;
-          if (!productId) {
-            productId = makeSafeId('prd', scope);
-            const checkedMs = item.boughtAgoHours
-              ? now - item.boughtAgoHours * 3600 * 1000
-              : null;
-            batch.set(doc(db, COLLECTIONS.PRODUCTS, productId), {
-              id: productId,
-              ownerId,
-              name: item.name,
-              normalizedName: norm,
-              isFavorite: item.isFavorite,
-              lastCheckedAt: checkedMs ? Timestamp.fromMillis(checkedMs) : null,
-              createdAt: serverTimestamp(),
-              updatedAt: serverTimestamp(),
-            });
-          }
-
-          const uniqueLists = Array.from(new Set(item.listIds));
-          for (const lid of uniqueLists) {
-            const entryId = makeEntryId(lid, productId);
-            if (!existingEntrySet.has(entryId)) {
-              batch.set(doc(db, COLLECTIONS.ENTRIES, entryId), {
-                id: entryId,
-                ownerId,
-                listId: lid,
-                productId,
-                quantity: sanitizeQuantity(item.quantity),
-                createdAt: serverTimestamp(),
-                updatedAt: serverTimestamp(),
-              });
-            }
-          }
-        }
-        await batch.commit();
-        pushToast({ message: 'Datos de ejemplo cargados.', tone: 'success' });
-      } catch (err) {
-        handleFirestoreError(err, OperationType.WRITE, COLLECTIONS.PRODUCTS);
-      }
-    } else {
-      updateLocalState((prev) => {
-        const nextProducts = [...prev.products];
-        const nextEntries = [...prev.entries];
-        const normMap = new Map(nextProducts.map((p) => [p.normalizedName, p]));
-        const entrySet = new Set(nextEntries.map((e) => e.id));
-
-        sampleItems.forEach((item, index) => {
-          const norm = normalizeProductName(item.name);
-          let product = normMap.get(norm);
-          if (!product) {
-            const id = makeSafeId('prd', 'loc');
-            const checkedMs = item.boughtAgoHours
-              ? now - item.boughtAgoHours * 3600 * 1000
-              : null;
-            product = {
-              id,
-              ownerId: LOCAL_OWNER_ID,
-              name: item.name,
-              normalizedName: norm,
-              isFavorite: item.isFavorite,
-              lastCheckedAt: checkedMs,
-              createdAt: now - (sampleItems.length - index) * 60000,
-              updatedAt: now - (sampleItems.length - index) * 60000,
-            };
-            nextProducts.push(product);
-            normMap.set(norm, product);
-          }
-
-          const uniqueLists = Array.from(new Set(item.listIds));
-          uniqueLists.forEach((lid) => {
-            const entryId = makeEntryId(lid, product!.id);
-            if (!entrySet.has(entryId)) {
-              nextEntries.push({
-                id: entryId,
-                ownerId: LOCAL_OWNER_ID,
-                listId: lid,
-                productId: product!.id,
-                quantity: sanitizeQuantity(item.quantity),
-                createdAt: now - (sampleItems.length - index) * 30000,
-                updatedAt: now - (sampleItems.length - index) * 30000,
-              });
-              entrySet.add(entryId);
-            }
-          });
+    for (const item of sampleItems) {
+      const norm = normalizeProductName(item.name);
+      let productId = existingNormMap.get(norm)?.id;
+      if (!productId) {
+        productId = makeSafeId('prd', scope);
+        const checkedMs = item.boughtAgoHours
+          ? now - item.boughtAgoHours * 3600 * 1000
+          : null;
+        batch.set(doc(db, COLLECTIONS.PRODUCTS, productId), {
+          id: productId,
+          ownerId,
+          name: item.name,
+          normalizedName: norm,
+          isFavorite: item.isFavorite,
+          lastCheckedAt: checkedMs ? Timestamp.fromMillis(checkedMs) : null,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
         });
+      }
 
-        return {
-          ...prev,
-          products: nextProducts,
-          entries: nextEntries,
-        };
-      });
-      pushToast({ message: 'Datos de ejemplo cargados.', tone: 'success' });
+      const uniqueLists = Array.from(new Set(item.listIds));
+      for (const lid of uniqueLists) {
+        const entryId = makeEntryId(lid, productId);
+        if (!existingEntrySet.has(entryId)) {
+          batch.set(doc(db, COLLECTIONS.ENTRIES, entryId), {
+            id: entryId,
+            ownerId,
+            listId: lid,
+            productId,
+            quantity: sanitizeQuantity(item.quantity),
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        }
+      }
     }
-  }, [lists, products, entries, storageMode, user, pushToast, updateLocalState]);
+
+    await commitFirestoreWrite(batch.commit(), OperationType.WRITE, COLLECTIONS.PRODUCTS);
+    pushToast({ message: 'Datos de ejemplo cargados.', tone: 'success' });
+  }, [lists, products, entries, user, pushToast]);
 
   const value: ShoppingContextValue = {
     user,
     authReady,
     authBusy,
     authError,
-    storageMode,
     isFirebaseConfigured,
     hasPendingWrites,
     isFromCache,
