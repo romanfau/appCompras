@@ -30,12 +30,12 @@ export const ConnectivityBadge: React.FC<ConnectivityBadgeProps> = ({
     icon = <RefreshCw className="w-3.5 h-3.5 shrink-0 animate-spin" />;
     label = compact ? 'Sincronizando' : 'Sincronizando cambios...';
     fullTitle = 'Subiendo cambios guardados offline a Firebase Firestore';
-    toneClass = 'text-red-700 bg-red-50/80 border-red-200/70';
+    toneClass = 'text-blue-700 bg-blue-50/80 border-blue-200/70';
   } else {
-    icon = <Cloud className="w-3.5 h-3.5 shrink-0 text-red-700" />;
+    icon = <Cloud className="w-3.5 h-3.5 shrink-0" />;
     label = compact ? 'En línea' : 'En línea · Sincronizado';
     fullTitle = 'Conectado en tiempo real a Firebase Firestore con caché offline activa';
-    toneClass = 'text-zinc-700 bg-zinc-100/80 border-zinc-200/80';
+    toneClass = 'text-blue-800 bg-blue-50/70 border-blue-200/70';
   }
 
   const content = (
@@ -53,7 +53,7 @@ export const ConnectivityBadge: React.FC<ConnectivityBadgeProps> = ({
       <button
         type="button"
         onClick={onClick}
-        className="min-h-[36px] flex items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600 rounded-lg"
+        className="min-h-[36px] flex items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded-lg"
         aria-label={fullTitle}
       >
         {content}

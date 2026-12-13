@@ -164,7 +164,7 @@ const AppShell: React.FC = () => {
   if (!authReady) {
     return (
       <div className="min-h-screen bg-[#F7F8F7] text-[#141816] flex flex-col items-center justify-center gap-3 p-6">
-        <div className="w-12 h-12 rounded-2xl bg-red-700 text-white flex items-center justify-center shadow-sm">
+        <div className="w-12 h-12 rounded-2xl bg-blue-700 text-white flex items-center justify-center shadow-sm">
           <CheckSquare className="w-6 h-6 stroke-[2.25]" />
         </div>
         <span className="font-display text-lg font-extrabold tracking-tight text-zinc-900">
@@ -192,19 +192,19 @@ const AppShell: React.FC = () => {
         onClick={openTodo}
         className={`inline-flex items-center gap-1.5 min-h-[38px] rounded-full px-3.5 py-1.5 text-sm font-semibold whitespace-nowrap shrink-0 transition-colors ${
           activeTab === 'todo'
-            ? 'bg-red-50 text-red-900'
+            ? 'bg-blue-50 text-blue-900'
             : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900'
         }`}
       >
         <ListChecks
           className={`w-4 h-4 shrink-0 ${
-            activeTab === 'todo' ? 'text-red-700' : 'text-zinc-400'
+            activeTab === 'todo' ? 'text-blue-700' : 'text-zinc-400'
           }`}
         />
         <span>Todo</span>
         <span
           className={`text-xs tabular-nums ${
-            activeTab === 'todo' ? 'text-red-700 font-semibold' : 'text-zinc-400'
+            activeTab === 'todo' ? 'text-blue-700 font-semibold' : 'text-zinc-400'
           }`}
         >
           {totalPendingCount}
@@ -251,7 +251,7 @@ const AppShell: React.FC = () => {
         }}
         aria-label="Nueva ubicación"
         title="Nueva ubicación"
-        className="inline-flex items-center justify-center min-h-[36px] min-w-[36px] rounded-full border border-dashed border-zinc-300 text-zinc-500 hover:text-red-700 hover:border-red-500 hover:bg-red-50/40 transition-colors shrink-0"
+        className="inline-flex items-center justify-center min-h-[36px] min-w-[36px] rounded-full border border-dashed border-zinc-300 text-zinc-500 hover:text-blue-700 hover:border-blue-500 hover:bg-blue-50/40 transition-colors shrink-0"
       >
         <Plus className="w-4 h-4" />
       </button>
@@ -295,9 +295,9 @@ const AppShell: React.FC = () => {
           <button
             type="button"
             onClick={openTodo}
-            className="flex items-center gap-2.5 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600 rounded-xl py-1"
+            className="flex items-center gap-2.5 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded-xl py-1"
           >
-            <div className="w-8 h-8 rounded-xl bg-red-700 text-white flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 rounded-xl bg-blue-700 text-white flex items-center justify-center shrink-0">
               <CheckSquare className="w-4.5 h-4.5 stroke-[2.25]" />
             </div>
             <span className="font-display text-lg font-extrabold tracking-tight text-zinc-900">
@@ -324,7 +324,7 @@ const AppShell: React.FC = () => {
               onClick={handleAvatarClick}
               title={`${user.displayName || 'Usuario'} (${user.email || ''})`}
               aria-label={`Cuenta de ${user.displayName || user.email || 'usuario'}`}
-              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full hover:bg-zinc-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full hover:bg-zinc-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
             >
               {user.photoURL ? (
                 <img
@@ -334,7 +334,7 @@ const AppShell: React.FC = () => {
                   className="w-8 h-8 rounded-full object-cover border border-zinc-200"
                 />
               ) : (
-                <span className="w-8 h-8 rounded-full bg-red-700 text-white text-xs font-bold flex items-center justify-center">
+                <span className="w-8 h-8 rounded-full bg-blue-700 text-white text-xs font-bold flex items-center justify-center">
                   {userInitials}
                 </span>
               )}
@@ -347,9 +347,9 @@ const AppShell: React.FC = () => {
               title="Configuración"
               aria-label="Configuración"
               aria-current={activeTab === 'settings' ? 'page' : undefined}
-              className={`min-h-[44px] min-w-[44px] -mr-1.5 flex items-center justify-center rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600 ${
+              className={`min-h-[44px] min-w-[44px] -mr-1.5 flex items-center justify-center rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
                 activeTab === 'settings'
-                  ? 'text-red-700 bg-red-50'
+                  ? 'text-blue-700 bg-blue-50'
                   : 'text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100'
               }`}
             >
@@ -392,7 +392,7 @@ const AppShell: React.FC = () => {
             <button
               type="button"
               onClick={() => handleOpenAdd(currentDefaultListForAdd)}
-              className="hidden sm:inline-flex items-center gap-1.5 min-h-[42px] rounded-xl bg-red-700 hover:bg-red-800 px-4 py-2 text-sm font-semibold text-white shadow-2xs transition-colors whitespace-nowrap shrink-0"
+              className="hidden sm:inline-flex items-center gap-1.5 min-h-[42px] rounded-xl bg-blue-700 hover:bg-blue-800 px-4 py-2 text-sm font-semibold text-white shadow-2xs transition-colors whitespace-nowrap shrink-0"
             >
               <Plus className="w-4 h-4" />
               <span>Añadir producto</span>
@@ -445,7 +445,7 @@ const AppShell: React.FC = () => {
         <button
           type="button"
           onClick={() => handleOpenAdd(currentDefaultListForAdd)}
-          className="sm:hidden fixed right-4 bottom-6 z-30 inline-flex items-center gap-2 h-12 rounded-2xl bg-red-700 hover:bg-red-800 active:scale-95 text-white px-5 text-sm font-semibold shadow-lg shadow-red-950/20 transition-transform"
+          className="sm:hidden fixed right-4 bottom-6 z-30 inline-flex items-center gap-2 h-12 rounded-2xl bg-blue-700 hover:bg-blue-800 active:scale-95 text-white px-5 text-sm font-semibold shadow-lg shadow-blue-950/20 transition-transform"
         >
           <Plus className="w-5 h-5" />
           <span>Añadir</span>

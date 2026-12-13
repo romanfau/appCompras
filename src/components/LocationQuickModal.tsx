@@ -97,7 +97,7 @@ export const LocationQuickModal: React.FC<LocationQuickModalProps> = ({
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Ej. Mercado, Farmacia, Frutería..."
-              className="w-full min-h-[44px] rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm text-zinc-900 focus:border-red-600 focus:outline-none focus:ring-2 focus:ring-red-600/20"
+              className="w-full min-h-[44px] rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm text-zinc-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
             />
           </div>
 
@@ -138,7 +138,7 @@ export const LocationQuickModal: React.FC<LocationQuickModalProps> = ({
             <button
               type="submit"
               disabled={saving || !name.trim()}
-              className="min-h-[44px] rounded-xl bg-red-700 hover:bg-red-800 disabled:opacity-50 px-5 py-2 text-sm font-semibold text-white"
+              className="min-h-[44px] rounded-xl bg-blue-700 hover:bg-blue-800 disabled:opacity-50 px-5 py-2 text-sm font-semibold text-white"
             >
               {editingList ? 'Guardar' : 'Crear'}
             </button>

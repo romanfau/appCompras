@@ -53,7 +53,7 @@ export function SortControl<T extends SortMode | HistorySortMode>({
             key={opt.key}
             type="button"
             onClick={() => onChange(opt.key as T)}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-all min-h-[34px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600 ${
+            className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-all min-h-[34px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
               active
                 ? 'bg-white text-zinc-900 shadow-xs'
                 : 'text-zinc-600 hover:text-zinc-900'

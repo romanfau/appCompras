@@ -122,7 +122,7 @@ export const FavoritesView: React.FC<FavoritesViewProps> = ({ onOpenAdd }) => {
             value={searchText}
             onChange={(e) => setSearchText(e.target.value)}
             placeholder="Buscar en Favoritos..."
-            className="w-full min-h-[42px] rounded-xl border border-zinc-200 bg-white pl-10 pr-9 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-red-600 focus:outline-none focus:ring-2 focus:ring-red-600/15"
+            className="w-full min-h-[42px] rounded-xl border border-zinc-200 bg-white pl-10 pr-9 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/15"
           />
           {searchText && (
             <button
@@ -155,7 +155,7 @@ export const FavoritesView: React.FC<FavoritesViewProps> = ({ onOpenAdd }) => {
             <button
               type="button"
               onClick={() => onOpenAdd(selectedListIds[0] ?? lists[0]?.id ?? null)}
-              className="mt-6 inline-flex items-center gap-2 min-h-[44px] rounded-xl bg-red-700 hover:bg-red-800 px-5 py-2.5 text-sm font-semibold text-white transition-colors"
+              className="mt-6 inline-flex items-center gap-2 min-h-[44px] rounded-xl bg-blue-700 hover:bg-blue-800 px-5 py-2.5 text-sm font-semibold text-white transition-colors"
             >
               <Plus className="w-4 h-4" />
               <span>Añadir producto</span>
@@ -193,7 +193,7 @@ export const FavoritesView: React.FC<FavoritesViewProps> = ({ onOpenAdd }) => {
                       {pendingSet && pendingSet.size > 0 && (
                         <>
                           <span aria-hidden="true">·</span>
-                          <span className="text-red-700 font-medium">
+                          <span className="text-blue-700 font-medium">
                             En{' '}
                             {Array.from(pendingSet)
                               .map((id) => lists.find((l) => l.id === id)?.name)
@@ -219,8 +219,8 @@ export const FavoritesView: React.FC<FavoritesViewProps> = ({ onOpenAdd }) => {
                   }
                   className={`inline-flex items-center gap-1.5 min-h-[42px] rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                     alreadyInAllSelected
-                      ? 'bg-red-50 text-red-800 border border-red-200 hover:bg-red-100'
-                      : 'bg-red-700 text-white hover:bg-red-800 disabled:bg-zinc-200 disabled:text-zinc-400'
+                      ? 'bg-blue-50 text-blue-800 border border-blue-200 hover:bg-blue-100'
+                      : 'bg-blue-700 text-white hover:bg-blue-800 disabled:bg-zinc-200 disabled:text-zinc-400'
                   }`}
                 >
                   {alreadyInAllSelected ? (
