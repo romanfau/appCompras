@@ -95,7 +95,7 @@ export const FavoritesView: React.FC<FavoritesViewProps> = ({ onOpenAdd }) => {
                     ? { backgroundColor: loc.color, borderColor: loc.color }
                     : undefined
                 }
-                className={`inline-flex items-center gap-2 min-h-[40px] rounded-xl border px-3.5 py-1.5 text-sm transition-all whitespace-nowrap shrink-0 ${
+                className={`inline-flex items-center gap-2 min-h-[40px] rounded-full border px-4 py-1.5 text-sm transition-all whitespace-nowrap shrink-0 ${
                   active
                     ? 'text-white font-semibold shadow-xs'
                     : 'font-medium bg-zinc-50 text-zinc-700 border-zinc-200 hover:border-zinc-400'

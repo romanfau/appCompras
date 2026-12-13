@@ -315,7 +315,7 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
                         type="button"
                         onClick={() => onNavigateToList(list.id)}
                         title={`Ver solo ${list.name}`}
-                        className="inline-flex items-center gap-1.5 self-start sm:self-center rounded-md px-2 py-0.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+                        className="inline-flex items-center gap-1.5 self-start sm:self-center rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
                         style={{
                           backgroundColor: `${list.color}16`,
                           color: list.color,

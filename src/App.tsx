@@ -171,7 +171,7 @@ const AppShell: React.FC = () => {
       <button
         type="button"
         onClick={openTodo}
-        className={`inline-flex items-center gap-1.5 min-h-[38px] rounded-xl px-3 py-1.5 text-sm font-semibold whitespace-nowrap shrink-0 transition-colors ${
+        className={`inline-flex items-center gap-1.5 min-h-[38px] rounded-full px-3.5 py-1.5 text-sm font-semibold whitespace-nowrap shrink-0 transition-colors ${
           activeTab === 'todo'
             ? 'bg-emerald-50 text-emerald-900'
             : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900'
@@ -202,7 +202,7 @@ const AppShell: React.FC = () => {
             onClick={() => openList(loc.id)}
             aria-current={isSelected ? 'page' : undefined}
             style={isSelected ? { backgroundColor: loc.color } : undefined}
-            className={`inline-flex items-center gap-2 min-h-[38px] rounded-xl px-3 py-1.5 text-sm whitespace-nowrap shrink-0 transition-colors ${
+            className={`inline-flex items-center gap-2 min-h-[38px] rounded-full px-3.5 py-1.5 text-sm whitespace-nowrap shrink-0 transition-colors ${
               isSelected
                 ? 'text-white font-semibold shadow-2xs'
                 : 'font-medium text-zinc-700 hover:bg-zinc-100 hover:text-zinc-900'
@@ -232,7 +232,7 @@ const AppShell: React.FC = () => {
         }}
         aria-label="Nueva ubicación"
         title="Nueva ubicación"
-        className="inline-flex items-center justify-center min-h-[36px] min-w-[36px] rounded-xl border border-dashed border-zinc-300 text-zinc-500 hover:text-emerald-700 hover:border-emerald-500 hover:bg-emerald-50/40 transition-colors shrink-0"
+        className="inline-flex items-center justify-center min-h-[36px] min-w-[36px] rounded-full border border-dashed border-zinc-300 text-zinc-500 hover:text-emerald-700 hover:border-emerald-500 hover:bg-emerald-50/40 transition-colors shrink-0"
       >
         <Plus className="w-4 h-4" />
       </button>
@@ -242,7 +242,7 @@ const AppShell: React.FC = () => {
       <button
         type="button"
         onClick={openFavorites}
-        className={`inline-flex items-center gap-1.5 min-h-[38px] rounded-xl px-3 py-1.5 text-sm font-semibold whitespace-nowrap shrink-0 transition-colors ${
+        className={`inline-flex items-center gap-1.5 min-h-[38px] rounded-full px-3.5 py-1.5 text-sm font-semibold whitespace-nowrap shrink-0 transition-colors ${
           activeTab === 'favorites'
             ? 'bg-amber-50 text-amber-950'
             : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900'

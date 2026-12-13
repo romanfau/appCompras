@@ -193,7 +193,7 @@ export const EditEntryModal: React.FC<EditEntryModalProps> = ({ item, onClose })
                         type="button"
                         disabled={alreadyThere}
                         onClick={() => void handleAddToAnotherList(other.id)}
-                        className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium transition-colors min-h-[38px] ${
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-medium transition-colors min-h-[38px] ${
                           alreadyThere
                             ? 'bg-zinc-50 border-zinc-200 text-zinc-400 cursor-default'
                             : 'bg-white border-zinc-200 text-zinc-700 hover:border-zinc-400'
