@@ -37,7 +37,7 @@ export default defineConfig(() => {
           name: 'appCompras — Listas de la compra',
           short_name: 'appCompras',
           description: 'Listas de la compra por ubicaciones con favoritos, historial inteligente y soporte offline.',
-          theme_color: '#15803d',
+          theme_color: '#b91c1c',
           background_color: '#f7f8f7',
           display: 'standalone',
           orientation: 'portrait-primary',

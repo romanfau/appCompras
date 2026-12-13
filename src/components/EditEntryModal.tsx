@@ -140,7 +140,7 @@ export const EditEntryModal: React.FC<EditEntryModalProps> = ({ item, onClose })
                 value={quantity}
                 onChange={(e) => setQuantity(e.target.value)}
                 placeholder='Ej. 1, 2, 500g, 2 litros, 1 paquete'
-                className="w-full min-h-[44px] rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
+                className="w-full min-h-[44px] rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm text-zinc-900 focus:border-red-600 focus:outline-none focus:ring-2 focus:ring-red-600/20"
               />
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {QUANTITY_PRESETS.map((preset) => (
@@ -150,7 +150,7 @@ export const EditEntryModal: React.FC<EditEntryModalProps> = ({ item, onClose })
                     onClick={() => setQuantity(preset)}
                     className={`rounded-lg px-2.5 py-1.5 text-xs font-medium border transition-colors min-h-[34px] ${
                       quantity.trim() === preset
-                        ? 'bg-emerald-700 text-white border-emerald-700'
+                        ? 'bg-red-700 text-white border-red-700'
                         : 'bg-zinc-50 text-zinc-700 border-zinc-200 hover:bg-zinc-100'
                     }`}
                   >
@@ -174,7 +174,7 @@ export const EditEntryModal: React.FC<EditEntryModalProps> = ({ item, onClose })
                 maxLength={FIELD_LIMITS.PRODUCT_NAME_MAX}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="w-full min-h-[44px] rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
+                className="w-full min-h-[44px] rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm text-zinc-900 focus:border-red-600 focus:outline-none focus:ring-2 focus:ring-red-600/20"
               />
             </div>
 
@@ -224,7 +224,7 @@ export const EditEntryModal: React.FC<EditEntryModalProps> = ({ item, onClose })
               <button
                 type="submit"
                 disabled={saving || !name.trim()}
-                className="inline-flex items-center justify-center gap-1.5 min-h-[44px] rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 px-5 py-2.5 text-sm font-semibold text-white transition-colors whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-1.5 min-h-[44px] rounded-xl bg-red-700 hover:bg-red-800 disabled:opacity-50 px-5 py-2.5 text-sm font-semibold text-white transition-colors whitespace-nowrap"
               >
                 <Check className="w-4 h-4" />
                 Guardar

@@ -18,7 +18,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
 
   const baseClass =
     variant === 'primary'
-      ? 'bg-emerald-700 text-white hover:bg-emerald-800 shadow-xs'
+      ? 'bg-red-700 text-white hover:bg-red-800 shadow-xs'
       : 'bg-zinc-100 text-zinc-800 hover:bg-zinc-200 border border-zinc-200/80';
 
   if (isInstallable) {
