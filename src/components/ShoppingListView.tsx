@@ -187,7 +187,7 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
                   ? `Filtrar en ${activeList.name}...`
                   : 'Filtrar productos o ubicaciones...'
               }
-              className="w-full min-h-[42px] rounded-xl border border-zinc-200/90 bg-white pl-10 pr-9 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/15"
+              className="w-full min-h-[42px] rounded-xl border border-zinc-200/90 bg-white pl-10 pr-9 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/15"
             />
             {searchFilter && (
               <button
@@ -214,7 +214,7 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
           </div>
         ) : enrichedItems.length === 0 ? (
           <div className="rounded-2xl bg-white border border-zinc-200/80 px-6 py-12 text-center">
-            <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-700 flex items-center justify-center mx-auto mb-4">
+            <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-700 flex items-center justify-center mx-auto mb-4">
               <ShoppingBag className="w-6 h-6" />
             </div>
             <h2 className="text-base font-bold text-zinc-900">
@@ -235,7 +235,7 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
               <button
                 type="button"
                 onClick={() => onOpenAdd(activeListId)}
-                className="inline-flex items-center justify-center gap-2 min-h-[44px] rounded-xl bg-blue-700 hover:bg-blue-800 px-5 py-2.5 text-sm font-semibold text-white transition-colors whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-2 min-h-[44px] rounded-xl bg-emerald-700 hover:bg-emerald-800 px-5 py-2.5 text-sm font-semibold text-white transition-colors whitespace-nowrap"
               >
                 <Plus className="w-4 h-4" />
                 <span>Añadir producto</span>
@@ -246,7 +246,7 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
                   onClick={() => void loadSampleData()}
                   className="inline-flex items-center justify-center gap-2 min-h-[44px] rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 px-4 py-2.5 text-sm font-medium text-zinc-700 transition-colors whitespace-nowrap"
                 >
-                  <Sparkles className="w-4 h-4 text-blue-700" />
+                  <Sparkles className="w-4 h-4 text-emerald-700" />
                   <span>Cargar datos de ejemplo</span>
                 </button>
               )}
@@ -264,7 +264,7 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
                   key={entry.id}
                   className={`flex items-center gap-1.5 pr-2 pl-2 sm:px-3 min-h-[60px] transition-all duration-150 ${
                     isChecking
-                      ? 'opacity-40 bg-blue-50/50'
+                      ? 'opacity-40 bg-emerald-50/50'
                       : 'hover:bg-zinc-50/70'
                   }`}
                 >
@@ -273,20 +273,20 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
                     type="button"
                     onClick={() => handleCheckOff(entry.id)}
                     aria-label={`Tachar ${display.fullLabel} de ${list.name}`}
-                    className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl group shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                    className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl group shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
                   >
                     <span
                       className={`w-6 h-6 rounded-full border-2 flex items-center justify-center transition-all ${
                         isChecking
-                          ? 'bg-blue-600 border-blue-600 text-white scale-95'
-                          : 'border-zinc-300 group-hover:border-blue-600 group-active:scale-90 bg-white'
+                          ? 'bg-emerald-600 border-emerald-600 text-white scale-95'
+                          : 'border-zinc-300 group-hover:border-emerald-600 group-active:scale-90 bg-white'
                       }`}
                     >
                       <Check
                         className={`w-3.5 h-3.5 stroke-[2.75] transition-opacity ${
                           isChecking
                             ? 'opacity-100'
-                            : 'opacity-0 group-hover:opacity-40 text-blue-700'
+                            : 'opacity-0 group-hover:opacity-40 text-emerald-700'
                         }`}
                       />
                     </span>
@@ -302,7 +302,7 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
                       >
                         {product.name}
                         {display.showQuantity && (
-                          <span className="ml-1.5 font-semibold text-blue-800 tabular-nums">
+                          <span className="ml-1.5 font-semibold text-emerald-800 tabular-nums">
                             ({display.quantityText})
                           </span>
                         )}
@@ -315,7 +315,7 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
                         type="button"
                         onClick={() => onNavigateToList(list.id)}
                         title={`Ver solo ${list.name}`}
-                        className="inline-flex items-center gap-1.5 self-start sm:self-center rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                        className="inline-flex items-center gap-1.5 self-start sm:self-center rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
                         style={{
                           backgroundColor: `${list.color}16`,
                           color: list.color,
@@ -353,7 +353,7 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
                       onClick={() => onSelectEntry(item)}
                       aria-label={`Editar ${product.name}`}
                       title="Editar producto y cantidad"
-                      className="min-h-[44px] min-w-[40px] flex items-center justify-center rounded-xl text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                      className="min-h-[44px] min-w-[40px] flex items-center justify-center rounded-xl text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
                     >
                       <Pencil className="w-4 h-4" />
                     </button>
@@ -414,7 +414,7 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
                       });
                     }}
                     aria-label={`Reponer ${prod.name}`}
-                    className="min-h-[36px] min-w-[36px] rounded-xl bg-zinc-100 hover:bg-blue-700 hover:text-white text-zinc-700 flex items-center justify-center transition-colors shrink-0"
+                    className="min-h-[36px] min-w-[36px] rounded-xl bg-zinc-100 hover:bg-emerald-700 hover:text-white text-zinc-700 flex items-center justify-center transition-colors shrink-0"
                   >
                     <Plus className="w-4 h-4" />
                   </button>
@@ -427,7 +427,7 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
             <button
               type="button"
               onClick={() => onOpenAdd(activeListId)}
-              className="w-full min-h-[40px] rounded-xl border border-zinc-200 bg-white hover:border-blue-600 hover:text-blue-800 text-xs font-semibold text-zinc-700 transition-colors"
+              className="w-full min-h-[40px] rounded-xl border border-zinc-200 bg-white hover:border-emerald-600 hover:text-emerald-800 text-xs font-semibold text-zinc-700 transition-colors"
             >
               Abrir buscador e historial completo
             </button>

@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
-  <rect width="512" height="512" rx="112" fill="#1D4ED8"/>
+  <rect width="512" height="512" rx="112" fill="#15803D"/>
   <rect x="28" y="28" width="456" height="456" rx="90" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="4"/>
   <!-- Minimalist shopping bag & checkmark emblem -->
   <path d="M180 198V162C180 120.026 214.026 86 256 86C297.974 86 332 120.026 332 162V198" stroke="#FFFFFF" stroke-width="28" stroke-linecap="round"/>
   <path d="M118 206C118 192.745 128.745 182 142 182H370C383.255 182 394 192.745 394 206L376 382C374.16 399.94 359.04 414 341 414H171C152.96 414 137.84 399.94 136 382L118 206Z" fill="#FFFFFF"/>
-  <path d="M196 300L238 342L320 256" stroke="#1D4ED8" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M196 300L238 342L320 256" stroke="#15803D" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

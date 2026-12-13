@@ -13,7 +13,7 @@ export const LoginView: React.FC = () => {
       <div className="w-full max-w-md rounded-3xl bg-white border border-zinc-200/80 shadow-sm p-7 sm:p-8 space-y-6">
         {/* Brand */}
         <div className="flex flex-col items-center text-center space-y-3">
-          <div className="w-14 h-14 rounded-2xl bg-blue-700 text-white flex items-center justify-center shadow-sm">
+          <div className="w-14 h-14 rounded-2xl bg-emerald-700 text-white flex items-center justify-center shadow-sm">
             <CheckSquare className="w-7 h-7 stroke-[2.25]" />
           </div>
           <div>
@@ -62,7 +62,7 @@ export const LoginView: React.FC = () => {
             type="button"
             disabled={authBusy || !isOnline}
             onClick={() => void signInWithGoogle()}
-            className="w-full min-h-[48px] rounded-2xl bg-blue-700 hover:bg-blue-800 disabled:bg-zinc-200 disabled:text-zinc-500 px-5 py-3 text-sm font-semibold text-white flex items-center justify-center gap-2.5 shadow-xs transition-colors active:scale-[0.99]"
+            className="w-full min-h-[48px] rounded-2xl bg-emerald-700 hover:bg-emerald-800 disabled:bg-zinc-200 disabled:text-zinc-500 px-5 py-3 text-sm font-semibold text-white flex items-center justify-center gap-2.5 shadow-xs transition-colors active:scale-[0.99]"
           >
             <LogIn className="w-4 h-4 shrink-0" />
             <span>{authBusy ? 'Conectando...' : 'Iniciar sesión con Google'}</span>
@@ -72,14 +72,14 @@ export const LoginView: React.FC = () => {
         {/* Offline capability info */}
         <div className="pt-4 border-t border-zinc-100 space-y-2.5 text-xs text-zinc-500">
           <div className="flex items-start gap-2.5">
-            <CloudOff className="w-4 h-4 text-blue-700 shrink-0 mt-0.5" />
+            <CloudOff className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
             <p className="leading-relaxed">
               Una vez iniciada la sesión, la app se mantiene abierta incluso sin cobertura y
               sincroniza tus cambios automáticamente al volver a tener internet.
             </p>
           </div>
           <div className="flex items-start gap-2.5">
-            <ShieldCheck className="w-4 h-4 text-blue-700 shrink-0 mt-0.5" />
+            <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
             <p className="leading-relaxed">
               Tus listas y productos se guardan de forma privada en tu cuenta de Firebase.
             </p>

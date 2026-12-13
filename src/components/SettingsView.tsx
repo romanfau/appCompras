@@ -207,7 +207,7 @@ export const SettingsView: React.FC = () => {
                   className="w-12 h-12 rounded-full object-cover border border-zinc-200 shrink-0"
                 />
               ) : (
-                <div className="w-12 h-12 rounded-full bg-blue-700 text-white font-bold text-sm flex items-center justify-center shrink-0">
+                <div className="w-12 h-12 rounded-full bg-emerald-700 text-white font-bold text-sm flex items-center justify-center shrink-0">
                   {userInitials}
                 </div>
               )}
@@ -243,7 +243,7 @@ export const SettingsView: React.FC = () => {
             <div>
               <span className="text-zinc-500 block">Almacenamiento activo</span>
               <span className="mt-1 font-semibold text-zinc-900 inline-flex items-center gap-1.5">
-                <Cloud className="w-3.5 h-3.5 text-blue-700" />
+                <Cloud className="w-3.5 h-3.5 text-emerald-700" />
                 Firebase Firestore (caché offline)
               </span>
             </div>
@@ -253,7 +253,7 @@ export const SettingsView: React.FC = () => {
               <span className="mt-1 font-semibold text-zinc-900 inline-flex items-center gap-1.5">
                 {isOnline ? (
                   <>
-                    <Wifi className="w-3.5 h-3.5 text-blue-700" />
+                    <Wifi className="w-3.5 h-3.5 text-emerald-700" />
                     {hasPendingWrites
                       ? 'En línea · Sincronizando cambios'
                       : 'En línea · Todo sincronizado'}
@@ -270,7 +270,7 @@ export const SettingsView: React.FC = () => {
             <div>
               <span className="text-zinc-500 block">Aislamiento y seguridad</span>
               <span className="mt-1 font-semibold text-zinc-900 inline-flex items-center gap-1.5">
-                <ShieldCheck className="w-3.5 h-3.5 text-blue-700" />
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-700" />
                 Prefijo <code className="font-mono text-[11px]">appCompras_*</code>
                 {AUTHORIZED_EMAILS.length > 0 && ` · ${AUTHORIZED_EMAILS.length} correos`}
               </span>
@@ -316,7 +316,7 @@ export const SettingsView: React.FC = () => {
                           maxLength={FIELD_LIMITS.LIST_NAME_MAX}
                           value={editLocName}
                           onChange={(e) => setEditLocName(e.target.value)}
-                          className="flex-1 min-h-[42px] rounded-xl border border-zinc-300 px-3 py-2 text-sm text-zinc-900 focus:border-blue-600 focus:outline-none"
+                          className="flex-1 min-h-[42px] rounded-xl border border-zinc-300 px-3 py-2 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none"
                         />
                         <div className="flex items-center gap-2">
                           <button
@@ -328,7 +328,7 @@ export const SettingsView: React.FC = () => {
                               });
                               if (ok) setEditingLocId(null);
                             }}
-                            className="inline-flex items-center gap-1 min-h-[42px] rounded-xl bg-blue-700 hover:bg-blue-800 px-4 py-2 text-xs font-semibold text-white"
+                            className="inline-flex items-center gap-1 min-h-[42px] rounded-xl bg-emerald-700 hover:bg-emerald-800 px-4 py-2 text-xs font-semibold text-white"
                           >
                             <Check className="w-4 h-4" />
                             Guardar
@@ -442,12 +442,12 @@ export const SettingsView: React.FC = () => {
                 value={newLocName}
                 onChange={(e) => setNewLocName(e.target.value)}
                 placeholder="Nombre (ej. Frutería, Mercadona, Farmacia...)"
-                className="flex-1 min-h-[44px] rounded-xl border border-zinc-200 bg-white px-3.5 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-blue-600 focus:outline-none"
+                className="flex-1 min-h-[44px] rounded-xl border border-zinc-200 bg-white px-3.5 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-600 focus:outline-none"
               />
               <button
                 type="submit"
                 disabled={!newLocName.trim()}
-                className="inline-flex items-center justify-center gap-1.5 min-h-[44px] rounded-xl bg-zinc-900 hover:bg-blue-700 disabled:bg-zinc-200 disabled:text-zinc-400 px-5 py-2 text-sm font-semibold text-white transition-colors whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-1.5 min-h-[44px] rounded-xl bg-zinc-900 hover:bg-emerald-700 disabled:bg-zinc-200 disabled:text-zinc-400 px-5 py-2 text-sm font-semibold text-white transition-colors whitespace-nowrap"
               >
                 <Plus className="w-4 h-4" />
                 <span>Añadir ubicación</span>
@@ -502,7 +502,7 @@ export const SettingsView: React.FC = () => {
                 value={catalogSearch}
                 onChange={(e) => setCatalogSearch(e.target.value)}
                 placeholder="Buscar en el catálogo..."
-                className="w-full min-h-[42px] rounded-xl border border-zinc-200 bg-zinc-50/70 pl-10 pr-9 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:bg-white focus:border-blue-600 focus:outline-none"
+                className="w-full min-h-[42px] rounded-xl border border-zinc-200 bg-zinc-50/70 pl-10 pr-9 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:bg-white focus:border-emerald-600 focus:outline-none"
               />
               {catalogSearch && (
                 <button
@@ -542,7 +542,7 @@ export const SettingsView: React.FC = () => {
                           onKeyDown={(e) => {
                             if (e.key === 'Escape') setEditingProdId(null);
                           }}
-                          className="flex-1 min-h-[40px] rounded-xl border border-zinc-300 px-3 py-1.5 text-sm text-zinc-900 focus:border-blue-600 focus:outline-none"
+                          className="flex-1 min-h-[40px] rounded-xl border border-zinc-300 px-3 py-1.5 text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none"
                         />
                         <button
                           type="button"
@@ -550,7 +550,7 @@ export const SettingsView: React.FC = () => {
                             const ok = await renameProduct(prod.id, editProdName);
                             if (ok) setEditingProdId(null);
                           }}
-                          className="min-h-[40px] rounded-xl bg-blue-700 hover:bg-blue-800 px-3.5 text-xs font-semibold text-white"
+                          className="min-h-[40px] rounded-xl bg-emerald-700 hover:bg-emerald-800 px-3.5 text-xs font-semibold text-white"
                         >
                           Guardar
                         </button>
@@ -571,7 +571,7 @@ export const SettingsView: React.FC = () => {
                             {activeInLists.length > 0 && (
                               <>
                                 <span aria-hidden="true">·</span>
-                                <span className="text-blue-700 font-medium">
+                                <span className="text-emerald-700 font-medium">
                                   Pendiente en {activeInLists.join(', ')}
                                 </span>
                               </>
@@ -665,7 +665,7 @@ export const SettingsView: React.FC = () => {
 
             <div className="pt-3 border-t border-zinc-100 space-y-2 text-xs text-zinc-600 leading-relaxed">
               <div className="flex items-center gap-1.5 font-semibold text-zinc-800">
-                <Smartphone className="w-3.5 h-3.5 text-blue-700" />
+                <Smartphone className="w-3.5 h-3.5 text-emerald-700" />
                 <span>Cómo añadir a tu pantalla de inicio</span>
               </div>
               <p>
@@ -712,7 +712,7 @@ export const SettingsView: React.FC = () => {
                   onClick={handleExport}
                   className="inline-flex items-center justify-center gap-2 min-h-[44px] rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 px-4 py-2 text-xs font-semibold text-zinc-800 transition-colors"
                 >
-                  <Download className="w-4 h-4 text-blue-700" />
+                  <Download className="w-4 h-4 text-emerald-700" />
                   <span>Exportar JSON</span>
                 </button>
                 <button
@@ -749,7 +749,7 @@ export const SettingsView: React.FC = () => {
                 onClick={() => void loadSampleData()}
                 className="inline-flex items-center gap-1.5 min-h-[40px] rounded-xl bg-zinc-100 hover:bg-zinc-200 px-3.5 py-2 text-xs font-semibold text-zinc-800 transition-colors whitespace-nowrap shrink-0"
               >
-                <Sparkles className="w-3.5 h-3.5 text-blue-700" />
+                <Sparkles className="w-3.5 h-3.5 text-emerald-700" />
                 <span>Cargar ejemplo</span>
               </button>
             </div>

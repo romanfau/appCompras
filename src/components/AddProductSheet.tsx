@@ -186,7 +186,7 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
                 value={queryText}
                 onChange={(e) => setQueryText(e.target.value)}
                 placeholder="Escribe o busca un producto (ej. Leche, Pan...)"
-                className="w-full min-h-[46px] rounded-xl border border-zinc-300 bg-white pl-10 pr-10 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                className="w-full min-h-[46px] rounded-xl border border-zinc-300 bg-white pl-10 pr-10 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
               />
               {queryText && (
                 <button
@@ -203,7 +203,7 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
               )}
             </div>
             {exactCatalogMatch && (
-              <p className="mt-1.5 text-xs text-blue-700 font-medium">
+              <p className="mt-1.5 text-xs text-emerald-700 font-medium">
                 Coincide con "{exactCatalogMatch.name}" en tu catálogo — se reutilizará sin duplicar.
               </p>
             )}
@@ -222,7 +222,7 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
                 value={quantity}
                 onChange={(e) => setQuantity(e.target.value)}
                 placeholder="Cantidad (por defecto 1)"
-                className="w-full min-h-[44px] rounded-xl border border-zinc-200 bg-zinc-50/70 px-3.5 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:bg-white focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                className="w-full min-h-[44px] rounded-xl border border-zinc-200 bg-zinc-50/70 px-3.5 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:bg-white focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
               />
             </div>
 
@@ -296,7 +296,7 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
           <button
             type="submit"
             disabled={submitting || !queryText.trim() || selectedListIds.length === 0}
-            className="w-full min-h-[46px] rounded-xl bg-blue-700 hover:bg-blue-800 disabled:bg-zinc-200 disabled:text-zinc-400 px-4 py-2.5 text-sm font-semibold text-white flex items-center justify-center gap-2 transition-colors active:scale-[0.99]"
+            className="w-full min-h-[46px] rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:bg-zinc-200 disabled:text-zinc-400 px-4 py-2.5 text-sm font-semibold text-white flex items-center justify-center gap-2 transition-colors active:scale-[0.99]"
           >
             <Plus className="w-4 h-4" />
             <span>
@@ -367,7 +367,7 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
                         {activeListsSet && activeListsSet.size > 0 && (
                           <>
                             <span aria-hidden="true">·</span>
-                            <span className="text-blue-700 font-medium">
+                            <span className="text-emerald-700 font-medium">
                               Pendiente en{' '}
                               {Array.from(activeListsSet)
                                 .map((id) => lists.find((l) => l.id === id)?.name)
@@ -400,8 +400,8 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
                         aria-label={`Añadir ${prod.name}`}
                         className={`inline-flex items-center gap-1 min-h-[40px] rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                           pendingInAllSelected
-                            ? 'bg-blue-50 text-blue-700 border border-blue-200'
-                            : 'bg-zinc-900 text-white hover:bg-blue-700 disabled:bg-zinc-200 disabled:text-zinc-400'
+                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                            : 'bg-zinc-900 text-white hover:bg-emerald-700 disabled:bg-zinc-200 disabled:text-zinc-400'
                         }`}
                       >
                         {pendingInAllSelected ? (
