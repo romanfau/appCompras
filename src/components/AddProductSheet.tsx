@@ -268,18 +268,23 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
                       type="button"
                       onClick={() => toggleLocationChip(loc.id)}
                       aria-pressed={selected}
-                      className={`inline-flex items-center gap-2 min-h-[40px] rounded-xl border px-3.5 py-1.5 text-sm font-medium transition-all whitespace-nowrap shrink-0 ${
+                      style={
                         selected
-                          ? 'bg-zinc-900 text-white border-zinc-900 shadow-xs'
-                          : 'bg-white text-zinc-700 border-zinc-200 hover:border-zinc-400'
+                          ? { backgroundColor: loc.color, borderColor: loc.color }
+                          : undefined
+                      }
+                      className={`inline-flex items-center gap-2 min-h-[40px] rounded-xl border px-3.5 py-1.5 text-sm transition-all whitespace-nowrap shrink-0 ${
+                        selected
+                          ? 'text-white font-semibold shadow-xs'
+                          : 'font-medium bg-white text-zinc-700 border-zinc-200 hover:border-zinc-400'
                       }`}
                     >
                       <span
-                        className="w-2.5 h-2.5 rounded-full shrink-0"
-                        style={{ backgroundColor: loc.color }}
+                        className={`w-2.5 h-2.5 rounded-full shrink-0 ${selected ? 'bg-white/90' : ''}`}
+                        style={selected ? undefined : { backgroundColor: loc.color }}
                       />
                       <span>{loc.name}</span>
-                      {selected && <Check className="w-3.5 h-3.5 text-emerald-400" />}
+                      {selected && <Check className="w-3.5 h-3.5 text-white" />}
                     </button>
                   );
                 })}

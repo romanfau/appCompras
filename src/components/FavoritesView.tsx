@@ -90,18 +90,23 @@ export const FavoritesView: React.FC<FavoritesViewProps> = ({ onOpenAdd }) => {
                 type="button"
                 onClick={() => toggleTargetList(loc.id)}
                 aria-pressed={active}
-                className={`inline-flex items-center gap-2 min-h-[40px] rounded-xl border px-3.5 py-1.5 text-sm font-medium transition-all whitespace-nowrap shrink-0 ${
+                style={
                   active
-                    ? 'bg-zinc-900 text-white border-zinc-900'
-                    : 'bg-zinc-50 text-zinc-700 border-zinc-200 hover:border-zinc-400'
+                    ? { backgroundColor: loc.color, borderColor: loc.color }
+                    : undefined
+                }
+                className={`inline-flex items-center gap-2 min-h-[40px] rounded-xl border px-3.5 py-1.5 text-sm transition-all whitespace-nowrap shrink-0 ${
+                  active
+                    ? 'text-white font-semibold shadow-xs'
+                    : 'font-medium bg-zinc-50 text-zinc-700 border-zinc-200 hover:border-zinc-400'
                 }`}
               >
                 <span
-                  className="w-2.5 h-2.5 rounded-full shrink-0"
-                  style={{ backgroundColor: loc.color }}
+                  className={`w-2.5 h-2.5 rounded-full shrink-0 ${active ? 'bg-white/90' : ''}`}
+                  style={active ? undefined : { backgroundColor: loc.color }}
                 />
                 <span>{loc.name}</span>
-                {active && <Check className="w-3.5 h-3.5 text-emerald-400" />}
+                {active && <Check className="w-3.5 h-3.5 text-white" />}
               </button>
             );
           })}

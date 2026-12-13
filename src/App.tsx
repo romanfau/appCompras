@@ -19,10 +19,44 @@ import { EditEntryModal } from './components/EditEntryModal';
 import { LocationQuickModal } from './components/LocationQuickModal';
 import { ToastContainer } from './components/ToastContainer';
 
+const LAST_VIEW_STORAGE_KEY = 'appCompras_last_view_v1';
+
+type PersistedView =
+  | { tab: 'todo' }
+  | { tab: 'favorites' }
+  | { tab: 'list'; listId: string };
+
+function loadLastView(): { tab: ViewTab; listId: string | null } {
+  try {
+    const raw = localStorage.getItem(LAST_VIEW_STORAGE_KEY);
+    if (!raw) return { tab: 'todo', listId: null };
+    const parsed = JSON.parse(raw) as Partial<PersistedView>;
+    if (parsed.tab === 'list' && typeof parsed.listId === 'string' && parsed.listId.trim()) {
+      return { tab: 'list', listId: parsed.listId };
+    }
+    if (parsed.tab === 'favorites') {
+      return { tab: 'favorites', listId: null };
+    }
+    return { tab: 'todo', listId: null };
+  } catch {
+    return { tab: 'todo', listId: null };
+  }
+}
+
+function saveLastView(view: PersistedView): void {
+  try {
+    localStorage.setItem(LAST_VIEW_STORAGE_KEY, JSON.stringify(view));
+  } catch {
+    // Ignore storage quota or private-mode errors
+  }
+}
+
 const AppShell: React.FC = () => {
   const {
     user,
+    authReady,
     authBusy,
+    isLoadingData,
     isFirebaseConfigured,
     signInWithGoogle,
     lists,
@@ -30,8 +64,9 @@ const AppShell: React.FC = () => {
     entries,
   } = useShoppingStore();
 
-  const [activeTab, setActiveTab] = useState<ViewTab>('todo');
-  const [selectedListId, setSelectedListId] = useState<string | null>(null);
+  const [initialView] = useState(() => loadLastView());
+  const [activeTab, setActiveTab] = useState<ViewTab>(initialView.tab);
+  const [selectedListId, setSelectedListId] = useState<string | null>(initialView.listId);
 
   // Modals & sheets
   const [addSheetOpen, setAddSheetOpen] = useState(false);
@@ -40,13 +75,15 @@ const AppShell: React.FC = () => {
   const [locationModalOpen, setLocationModalOpen] = useState(false);
   const [editingLocation, setEditingLocation] = useState<ShoppingList | null>(null);
 
-  // If the currently viewed location gets deleted, fall back cleanly to Todo
+  // If the currently viewed location gets deleted (once auth & lists are loaded), fall back cleanly to Todo
   useEffect(() => {
+    if (!authReady || isLoadingData) return;
     if (activeTab === 'list' && selectedListId && !lists.some((l) => l.id === selectedListId)) {
       setSelectedListId(null);
       setActiveTab('todo');
+      saveLastView({ tab: 'todo' });
     }
-  }, [activeTab, selectedListId, lists]);
+  }, [authReady, isLoadingData, activeTab, selectedListId, lists]);
 
   // Pending counts by location & totals
   const countByList = useMemo(() => {
@@ -81,17 +118,27 @@ const AppShell: React.FC = () => {
   const openList = (listId: string) => {
     setSelectedListId(listId);
     setActiveTab('list');
+    saveLastView({ tab: 'list', listId });
   };
 
   const openTodo = () => {
     setActiveTab('todo');
     setSelectedListId(null);
+    saveLastView({ tab: 'todo' });
+  };
+
+  const openFavorites = () => {
+    setActiveTab('favorites');
+    setSelectedListId(null);
+    saveLastView({ tab: 'favorites' });
   };
 
   const handleOpenAdd = (defaultList: string | null) => {
     setAddDefaultListId(defaultList);
     setAddSheetOpen(true);
   };
+
+  const isRestoringList = activeTab === 'list' && !activeList && (!authReady || isLoadingData);
 
   const currentViewTitle =
     activeTab === 'todo'
@@ -100,7 +147,7 @@ const AppShell: React.FC = () => {
         ? 'Favoritos'
         : activeTab === 'settings'
           ? 'Configuración'
-          : activeList?.name ?? 'Ubicaciones';
+          : activeList?.name ?? (isRestoringList ? 'Cargando lista...' : 'Ubicaciones');
 
   const currentDefaultListForAdd =
     activeTab === 'list' && activeList ? activeList.id : null;
@@ -153,20 +200,22 @@ const AppShell: React.FC = () => {
             key={loc.id}
             type="button"
             onClick={() => openList(loc.id)}
-            className={`inline-flex items-center gap-2 min-h-[38px] rounded-xl px-3 py-1.5 text-sm font-medium whitespace-nowrap shrink-0 transition-colors ${
+            aria-current={isSelected ? 'page' : undefined}
+            style={isSelected ? { backgroundColor: loc.color } : undefined}
+            className={`inline-flex items-center gap-2 min-h-[38px] rounded-xl px-3 py-1.5 text-sm whitespace-nowrap shrink-0 transition-colors ${
               isSelected
-                ? 'bg-zinc-900 text-white font-semibold'
-                : 'text-zinc-700 hover:bg-zinc-100 hover:text-zinc-900'
+                ? 'text-white font-semibold shadow-2xs'
+                : 'font-medium text-zinc-700 hover:bg-zinc-100 hover:text-zinc-900'
             }`}
           >
             <span
-              className="w-2.5 h-2.5 rounded-full shrink-0"
-              style={{ backgroundColor: loc.color }}
+              className={`w-2.5 h-2.5 rounded-full shrink-0 ${isSelected ? 'bg-white/90' : ''}`}
+              style={isSelected ? undefined : { backgroundColor: loc.color }}
             />
             <span>{loc.name}</span>
             <span
               className={`text-xs tabular-nums ${
-                isSelected ? 'text-zinc-300 font-semibold' : 'text-zinc-400'
+                isSelected ? 'text-white/85 font-semibold' : 'text-zinc-400'
               }`}
             >
               {count}
@@ -192,7 +241,7 @@ const AppShell: React.FC = () => {
 
       <button
         type="button"
-        onClick={() => setActiveTab('favorites')}
+        onClick={openFavorites}
         className={`inline-flex items-center gap-1.5 min-h-[38px] rounded-xl px-3 py-1.5 text-sm font-semibold whitespace-nowrap shrink-0 transition-colors ${
           activeTab === 'favorites'
             ? 'bg-amber-50 text-amber-950'
@@ -368,6 +417,17 @@ const AppShell: React.FC = () => {
               setLocationModalOpen(true);
             }}
           />
+        )}
+
+        {isRestoringList && (
+          <div className="space-y-2.5 pt-2">
+            {[1, 2, 3, 4].map((i) => (
+              <div
+                key={i}
+                className="h-14 rounded-2xl bg-zinc-100 animate-pulse border border-zinc-200/50"
+              />
+            ))}
+          </div>
         )}
 
         {activeTab === 'favorites' && <FavoritesView onOpenAdd={handleOpenAdd} />}
