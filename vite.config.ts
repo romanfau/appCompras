@@ -12,12 +12,6 @@ function resolveBasePath(): string {
     const withLeading = raw.startsWith('/') ? raw : `/${raw}`;
     return withLeading.endsWith('/') ? withLeading : `${withLeading}/`;
   }
-  if (process.env.GITHUB_ACTIONS === 'true' && process.env.GITHUB_REPOSITORY) {
-    const repo = process.env.GITHUB_REPOSITORY.split('/')[1] ?? '';
-    if (repo && !repo.endsWith('.github.io')) {
-      return `/${repo}/`;
-    }
-  }
   return '/';
 }
 
@@ -106,7 +100,7 @@ export default defineConfig(() => {
       }),
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
-      // in production builds, and writes GitHub Pages SPA helpers (404.html & .nojekyll).
+      // in production builds.
       {
         name: 'copy-unbundled-src-assets',
         apply: 'build',
@@ -119,11 +113,6 @@ export default defineConfig(() => {
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
-          }
-          const distIndex = path.join(distDir, 'index.html');
-          if (fs.existsSync(distIndex)) {
-            fs.copyFileSync(distIndex, path.join(distDir, '404.html'));
-            fs.writeFileSync(path.join(distDir, '.nojekyll'), '');
           }
         },
       },

@@ -28,3 +28,20 @@ Puedes restringir el acceso a cuentas específicas de dos formas complementarias
 
 ## 4. Reglas de Firestore recomendadas
 Las reglas completas y validadas con `@firebase/eslint-plugin-security-rules` se encuentran en el archivo `firestore.rules` en la raíz del proyecto. Restringen toda lectura y escritura al usuario autenticado y verificado (`request.auth.uid == ownerId`), validan esquemas estrictos y garantizan que ningún producto pendiente exista sin una ubicación real válida.
+
+## 5. Despliegue automático en Firebase Hosting con GitHub Actions
+El repositorio ya incluye `firebase.json`, `.firebaserc` y el workflow `.github/workflows/deploy.yml` configurados para publicar automáticamente en el proyecto `nodal-world-wmn89` cada vez que hagas `push` a `main` o `master` (o lo lances manualmente desde la pestaña **Actions**).
+
+### Pasos únicos de configuración
+1. **Activar Firebase Hosting**: abre [Firebase Console — Hosting](https://console.firebase.google.com/project/nodal-world-wmn89/hosting) y pulsa **Comenzar** (si aún no está habilitado).
+2. **Obtener la clave de cuenta de servicio (JSON)**:
+   - Ve a [Firebase Console — Cuentas de servicio](https://console.firebase.google.com/project/nodal-world-wmn89/settings/serviceaccounts/adminsdk).
+   - Pulsa **Generar nueva clave privada** y descarga el archivo `.json`.
+   - *(Alternativa de privilegio mínimo)*: en Google Cloud IAM crea una cuenta de servicio con el rol **Administrador de Firebase Hosting** (`roles/firebasehosting.admin`) y descarga su clave JSON.
+3. **Añadir el secreto en GitHub**:
+   - En tu repositorio de GitHub, ve a **Settings → Secrets and variables → Actions → New repository secret**.
+   - **Name**: `FIREBASE_SERVICE_ACCOUNT`
+   - **Secret**: pega el contenido completo del archivo `.json` descargado y guarda.
+4. **Desplegar**: haz `push` a `main` (o pulsa **Run workflow** en **Actions → Deploy appCompras to Firebase Hosting**).
+5. Tu aplicación quedará publicada en `https://nodal-world-wmn89.web.app` (y `https://nodal-world-wmn89.firebaseapp.com`), dominios que ya vienen autorizados por defecto en Firebase Authentication.
+
