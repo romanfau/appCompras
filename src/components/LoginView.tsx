@@ -2,6 +2,8 @@ import React from 'react';
 import { CheckSquare, CloudOff, LogIn, ShieldCheck, WifiOff, X } from 'lucide-react';
 import { useShoppingStore } from '../store/useShoppingStore';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
+import { isDevDatabase } from '../firebase/config';
+import { APP_VERSION } from '../types/shopping';
 
 export const LoginView: React.FC = () => {
   const { authBusy, authError, isFirebaseConfigured, signInWithGoogle, clearAuthError } =
@@ -17,8 +19,13 @@ export const LoginView: React.FC = () => {
             <CheckSquare className="w-7 h-7 stroke-[2.25]" />
           </div>
           <div>
-            <h1 className="font-display text-2xl font-extrabold tracking-tight text-zinc-900">
-              appCompras
+            <h1 className="font-display text-2xl font-extrabold tracking-tight text-zinc-900 flex items-baseline justify-center gap-2">
+              <span>{isDevDatabase ? 'appCompras_dev' : 'appCompras'}</span>
+              {!isDevDatabase && (
+                <span className="text-xs font-semibold text-zinc-400 tabular-nums">
+                  v{APP_VERSION}
+                </span>
+              )}
             </h1>
             <p className="mt-1.5 text-sm text-zinc-500 leading-relaxed">
               Inicia sesión con Google para acceder a tus listas de la compra sincronizadas.

@@ -6,7 +6,8 @@ import {
   Settings,
   Star,
 } from 'lucide-react';
-import type { EnrichedEntry, ShoppingList, ViewTab } from './types/shopping';
+import { APP_VERSION, type EnrichedEntry, type ShoppingList, type ViewTab } from './types/shopping';
+import { isDevDatabase } from './firebase/config';
 import { ShoppingProvider, useShoppingStore } from './store/useShoppingStore';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ConnectivityBadge, OfflineBanner } from './components/ConnectivityBadge';
@@ -72,6 +73,13 @@ const AppShell: React.FC = () => {
   const [editingEntry, setEditingEntry] = useState<EnrichedEntry | null>(null);
   const [locationModalOpen, setLocationModalOpen] = useState(false);
   const [editingLocation, setEditingLocation] = useState<ShoppingList | null>(null);
+
+  // Sync browser tab title with environment (appCompras_dev in dev/test, versioned title in prod)
+  useEffect(() => {
+    document.title = isDevDatabase
+      ? 'appCompras_dev — Listas de la compra'
+      : `appCompras v${APP_VERSION} — Listas de la compra`;
+  }, []);
 
   // If the currently viewed location gets deleted (once auth & lists are loaded), fall back cleanly to Todo
   useEffect(() => {
@@ -167,9 +175,16 @@ const AppShell: React.FC = () => {
         <div className="w-12 h-12 rounded-2xl bg-emerald-700 text-white flex items-center justify-center shadow-sm">
           <CheckSquare className="w-6 h-6 stroke-[2.25]" />
         </div>
-        <span className="font-display text-lg font-extrabold tracking-tight text-zinc-900">
-          appCompras
-        </span>
+        <div className="flex items-baseline gap-1.5">
+          <span className="font-display text-lg font-extrabold tracking-tight text-zinc-900">
+            {isDevDatabase ? 'appCompras_dev' : 'appCompras'}
+          </span>
+          {!isDevDatabase && (
+            <span className="text-[11px] font-semibold text-zinc-400 tabular-nums">
+              v{APP_VERSION}
+            </span>
+          )}
+        </div>
         <span className="text-xs text-zinc-500">Cargando sesión...</span>
       </div>
     );
@@ -300,8 +315,15 @@ const AppShell: React.FC = () => {
             <div className="w-8 h-8 rounded-xl bg-emerald-700 text-white flex items-center justify-center shrink-0">
               <CheckSquare className="w-4.5 h-4.5 stroke-[2.25]" />
             </div>
-            <span className="font-display text-lg font-extrabold tracking-tight text-zinc-900">
-              appCompras
+            <span className="flex items-baseline gap-1.5">
+              <span className="font-display text-lg font-extrabold tracking-tight text-zinc-900">
+                {isDevDatabase ? 'appCompras_dev' : 'appCompras'}
+              </span>
+              {!isDevDatabase && (
+                <span className="text-[11px] font-semibold text-zinc-400 tabular-nums">
+                  v{APP_VERSION}
+                </span>
+              )}
             </span>
           </button>
 

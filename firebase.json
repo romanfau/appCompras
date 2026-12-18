@@ -1,4 +1,14 @@
 {
+  "firestore": [
+    {
+      "database": "appcompras",
+      "rules": "firestore.rules"
+    },
+    {
+      "database": "dev-appcompras",
+      "rules": "firestore.rules"
+    }
+  ],
   "hosting": {
     "public": "dist",
     "ignore": [

@@ -49,14 +49,50 @@ const CUSTOM_FIREBASE_CONFIG: Partial<FirebaseWebConfig> = {
   // firestoreDatabaseId: "(default)",
 };
 
+export const PROD_FIRESTORE_DATABASE_ID = 'appcompras';
+export const DEV_FIRESTORE_DATABASE_ID = 'dev-appcompras';
+export const LEGACY_FIRESTORE_DATABASE_ID = 'ai-studio-2a08325e-e034-414b-a7bf-ecfdae9ae348';
+
+function isDevelopmentRuntime(): boolean {
+  if (import.meta.env.DEV) return true;
+  if (typeof window !== 'undefined') {
+    const host = window.location.hostname.toLowerCase();
+    if (
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host.endsWith('.local') ||
+      host.startsWith('ais-dev-')
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+const resolvedProjectId = CUSTOM_FIREBASE_CONFIG.projectId || appletFirebaseConfig.projectId || '';
+
+function resolveFirestoreDatabaseId(): string {
+  if (CUSTOM_FIREBASE_CONFIG.firestoreDatabaseId) {
+    return CUSTOM_FIREBASE_CONFIG.firestoreDatabaseId;
+  }
+  const envOverride = (import.meta.env.VITE_FIRESTORE_DATABASE_ID as string | undefined)?.trim();
+  if (envOverride) {
+    return envOverride;
+  }
+  if (resolvedProjectId === 'nodal-world-wmn89') {
+    return isDevelopmentRuntime() ? DEV_FIRESTORE_DATABASE_ID : PROD_FIRESTORE_DATABASE_ID;
+  }
+  return appletFirebaseConfig.firestoreDatabaseId || '(default)';
+}
+
 const resolvedConfig: FirebaseWebConfig = {
   apiKey: CUSTOM_FIREBASE_CONFIG.apiKey || appletFirebaseConfig.apiKey || '',
   authDomain: CUSTOM_FIREBASE_CONFIG.authDomain || appletFirebaseConfig.authDomain || '',
-  projectId: CUSTOM_FIREBASE_CONFIG.projectId || appletFirebaseConfig.projectId || '',
+  projectId: resolvedProjectId,
   storageBucket: CUSTOM_FIREBASE_CONFIG.storageBucket || appletFirebaseConfig.storageBucket || '',
   messagingSenderId: CUSTOM_FIREBASE_CONFIG.messagingSenderId || appletFirebaseConfig.messagingSenderId || '',
   appId: CUSTOM_FIREBASE_CONFIG.appId || appletFirebaseConfig.appId || '',
-  firestoreDatabaseId: CUSTOM_FIREBASE_CONFIG.firestoreDatabaseId || appletFirebaseConfig.firestoreDatabaseId || '',
+  firestoreDatabaseId: resolveFirestoreDatabaseId(),
 };
 
 /**
@@ -96,10 +132,18 @@ export const isFirebaseConfigured = Boolean(
 );
 
 export const firebaseProjectId = resolvedConfig.projectId;
+export const firestoreDatabaseId = resolvedConfig.firestoreDatabaseId || '(default)';
+export const isDevDatabase = firestoreDatabaseId === DEV_FIRESTORE_DATABASE_ID;
+
+export interface MigrationSourceDb {
+  id: string;
+  db: Firestore;
+}
 
 let app: FirebaseApp | null = null;
 let auth: Auth | null = null;
 let db: Firestore | null = null;
+const migrationSourceDbs: MigrationSourceDb[] = [];
 let googleProvider: GoogleAuthProvider | null = null;
 let offlinePersistenceEnabled = false;
 
@@ -135,9 +179,30 @@ if (isFirebaseConfigured) {
     // Fallback if Firestore was already initialized or IndexedDB is restricted
     db = dbId ? getFirestore(app, dbId) : getFirestore(app);
   }
+
+  // Read-only source databases for one-way copy into the active database:
+  // - In dev (dev-appcompras): read from production (appcompras), falling back to legacy DB
+  // - In prod (appcompras): read from legacy DB
+  if (resolvedConfig.projectId === 'nodal-world-wmn89' && dbId) {
+    const candidateIds =
+      dbId === DEV_FIRESTORE_DATABASE_ID
+        ? [PROD_FIRESTORE_DATABASE_ID, LEGACY_FIRESTORE_DATABASE_ID]
+        : dbId === PROD_FIRESTORE_DATABASE_ID
+          ? [LEGACY_FIRESTORE_DATABASE_ID]
+          : [];
+
+    for (const sourceId of candidateIds) {
+      if (sourceId === dbId) continue;
+      try {
+        migrationSourceDbs.push({ id: sourceId, db: getFirestore(app, sourceId) });
+      } catch {
+        // Ignore unavailable source database handle
+      }
+    }
+  }
 }
 
-export { app, auth, db, googleProvider, offlinePersistenceEnabled };
+export { app, auth, db, migrationSourceDbs, googleProvider, offlinePersistenceEnabled };
 
 // ============================================================================
 // Startup Connection Check (per Firebase Integration guidelines)

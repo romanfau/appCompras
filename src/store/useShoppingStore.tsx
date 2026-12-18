@@ -8,6 +8,8 @@ import {
 import {
   collection,
   doc,
+  getDoc,
+  getDocs,
   onSnapshot,
   query,
   serverTimestamp,
@@ -23,10 +25,12 @@ import {
   AUTHORIZED_EMAILS,
   COLLECTIONS,
   db,
+  firestoreDatabaseId,
   googleProvider,
   handleFirestoreError,
   isEmailAuthorized,
   isFirebaseConfigured,
+  migrationSourceDbs,
   OperationType,
 } from '../firebase/config';
 import {
@@ -142,6 +146,9 @@ interface ShoppingContextValue {
   exportBackupJson: () => string;
   importBackupJson: (jsonText: string) => Promise<{ ok: boolean; message: string }>;
   loadSampleData: () => Promise<void>;
+  hasLegacyDatabase: boolean;
+  isMigratingLegacy: boolean;
+  migrateFromLegacyDatabase: () => Promise<{ ok: boolean; migrated: number; message: string }>;
 
   // Toasts
   toasts: ToastMessage[];
@@ -173,8 +180,10 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   });
   const [hasPendingWrites, setHasPendingWrites] = useState(false);
   const [isFromCache, setIsFromCache] = useState(false);
+  const [isMigratingLegacy, setIsMigratingLegacy] = useState(false);
 
   const seedingRef = useRef<boolean>(false);
+  const migrationRunningRef = useRef<boolean>(false);
 
   // Toasts
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
@@ -389,19 +398,351 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     };
   }, [user]);
 
-  // Seed default locations (SanAgus, Sejas) ONCE when a brand-new authenticated user connects online
+  // Copy user data from source database (appcompras/legacy -> dev-appcompras, or legacy -> appcompras)
+  const runLegacyMigration = useCallback(
+    async (options?: { silentIfEmpty?: boolean }): Promise<{ ok: boolean; migrated: number; message: string }> => {
+      if (!user || !db || migrationSourceDbs.length === 0) {
+        return { ok: false, migrated: 0, message: 'No hay base de datos origen configurada.' };
+      }
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        const msg = 'Conéctate a internet para copiar los datos.';
+        if (!options?.silentIfEmpty) pushToast({ message: msg, tone: 'warning' });
+        return { ok: false, migrated: 0, message: msg };
+      }
+      if (migrationRunningRef.current) {
+        return { ok: false, migrated: 0, message: 'Copia de datos ya en curso.' };
+      }
+
+      migrationRunningRef.current = true;
+      setIsMigratingLegacy(true);
+      const uid = user.uid;
+      const migrationMarkerKey = `appCompras_migrated_to_${firestoreDatabaseId}_${uid}`;
+
+      try {
+        let chosenSourceId = '';
+        let legacyListsSnap: Awaited<ReturnType<typeof getDocs>> | null = null;
+        let legacyProductsSnap: Awaited<ReturnType<typeof getDocs>> | null = null;
+        let legacyEntriesSnap: Awaited<ReturnType<typeof getDocs>> | null = null;
+        let legacySettingsSnap: Awaited<ReturnType<typeof getDoc>> | null = null;
+
+        for (const source of migrationSourceDbs) {
+          try {
+            const [lSnap, pSnap, eSnap, sSnap] = await Promise.all([
+              getDocs(query(collection(source.db, COLLECTIONS.LISTS), where('ownerId', '==', uid))),
+              getDocs(query(collection(source.db, COLLECTIONS.PRODUCTS), where('ownerId', '==', uid))),
+              getDocs(query(collection(source.db, COLLECTIONS.ENTRIES), where('ownerId', '==', uid))),
+              getDoc(doc(source.db, COLLECTIONS.SETTINGS, uid)),
+            ]);
+            if (lSnap.size + pSnap.size + eSnap.size > 0) {
+              chosenSourceId = source.id;
+              legacyListsSnap = lSnap;
+              legacyProductsSnap = pSnap;
+              legacyEntriesSnap = eSnap;
+              legacySettingsSnap = sSnap;
+              break;
+            }
+          } catch (sourceErr) {
+            console.warn(`Unable to read source DB ${source.id}:`, sourceErr);
+          }
+        }
+
+        if (!legacyListsSnap || !legacyProductsSnap || !legacyEntriesSnap || !legacySettingsSnap) {
+          try {
+            window.localStorage.setItem(migrationMarkerKey, '1');
+          } catch {
+            // ignore storage quota errors
+          }
+          const msg = 'No se encontraron datos en la base de datos de origen.';
+          if (!options?.silentIfEmpty) pushToast({ message: msg, tone: 'neutral' });
+          return { ok: true, migrated: 0, message: msg };
+        }
+
+        const [
+          targetListsSnap,
+          targetProductsSnap,
+          targetEntriesSnap,
+          targetSettingsSnap,
+        ] = await Promise.all([
+          getDocs(query(collection(db, COLLECTIONS.LISTS), where('ownerId', '==', uid))),
+          getDocs(query(collection(db, COLLECTIONS.PRODUCTS), where('ownerId', '==', uid))),
+          getDocs(query(collection(db, COLLECTIONS.ENTRIES), where('ownerId', '==', uid))),
+          getDoc(doc(db, COLLECTIONS.SETTINGS, uid)),
+        ]);
+
+        const safeIdPattern = /^[a-zA-Z0-9_-]{1,128}$/;
+
+        // Index existing target documents in appcompras to avoid duplicates
+        const existingListIds = new Set<string>();
+        const existingListIdByNorm = new Map<string, string>();
+        targetListsSnap.forEach((d) => {
+          const data = d.data() as DocumentData;
+          existingListIds.add(d.id);
+          const norm = normalizeProductName(String(data.name ?? ''));
+          if (norm) existingListIdByNorm.set(norm, d.id);
+        });
+
+        const existingProdIds = new Set<string>();
+        const existingProdIdByNorm = new Map<string, string>();
+        targetProductsSnap.forEach((d) => {
+          const data = d.data() as DocumentData;
+          existingProdIds.add(d.id);
+          const norm = String(data.normalizedName ?? normalizeProductName(String(data.name ?? '')));
+          if (norm) existingProdIdByNorm.set(norm, d.id);
+        });
+
+        const existingEntryIds = new Set<string>();
+        targetEntriesSnap.forEach((d) => {
+          existingEntryIds.add(d.id);
+        });
+
+        const listIdMap = new Map<string, string>();
+        const stage1Writers: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
+        let migratedListsCount = 0;
+
+        legacyListsSnap.docs.forEach((d, idx) => {
+          const data = d.data() as DocumentData;
+          const name = sanitizeName(String(data.name ?? ''), FIELD_LIMITS.LIST_NAME_MAX);
+          const norm = normalizeProductName(name);
+          if (!name || !norm) return;
+          const color = sanitizeHexColor(String(data.color ?? '#059669'));
+          const order =
+            typeof data.order === 'number' && Number.isFinite(data.order)
+              ? Math.max(0, Math.min(10000, Math.floor(data.order)))
+              : idx;
+
+          const matchedTargetId = existingListIds.has(d.id)
+            ? d.id
+            : existingListIdByNorm.get(norm);
+          const targetId =
+            matchedTargetId ?? (safeIdPattern.test(d.id) ? d.id : makeSafeId('lst', uid));
+          listIdMap.set(d.id, targetId);
+          migratedListsCount += 1;
+
+          if (existingListIds.has(targetId)) {
+            stage1Writers.push((batch) =>
+              batch.update(doc(db!, COLLECTIONS.LISTS, targetId), {
+                name,
+                color,
+                order,
+                updatedAt: serverTimestamp(),
+              })
+            );
+          } else {
+            existingListIds.add(targetId);
+            existingListIdByNorm.set(norm, targetId);
+            stage1Writers.push((batch) =>
+              batch.set(doc(db!, COLLECTIONS.LISTS, targetId), {
+                id: targetId,
+                ownerId: uid,
+                name,
+                color,
+                order,
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp(),
+              })
+            );
+          }
+        });
+
+        const productIdMap = new Map<string, string>();
+        let migratedProductsCount = 0;
+        const safeMaxCheckedMs = Date.now() - 2000;
+
+        legacyProductsSnap.forEach((d) => {
+          const data = d.data() as DocumentData;
+          const name = sanitizeName(String(data.name ?? ''), FIELD_LIMITS.PRODUCT_NAME_MAX);
+          const norm = normalizeProductName(name);
+          if (!name || !norm) return;
+          const isFavorite = Boolean(data.isFavorite);
+          const rawLastChecked = toNullableMillis(data.lastCheckedAt);
+          const safeLastChecked =
+            rawLastChecked !== null
+              ? Timestamp.fromMillis(Math.min(rawLastChecked, safeMaxCheckedMs))
+              : null;
+
+          const matchedTargetId = existingProdIds.has(d.id)
+            ? d.id
+            : existingProdIdByNorm.get(norm);
+          const targetId =
+            matchedTargetId ?? (safeIdPattern.test(d.id) ? d.id : makeSafeId('prd', uid));
+          productIdMap.set(d.id, targetId);
+          migratedProductsCount += 1;
+
+          if (existingProdIds.has(targetId)) {
+            stage1Writers.push((batch) =>
+              batch.update(doc(db!, COLLECTIONS.PRODUCTS, targetId), {
+                name,
+                normalizedName: norm,
+                isFavorite,
+                updatedAt: serverTimestamp(),
+              })
+            );
+          } else {
+            existingProdIds.add(targetId);
+            existingProdIdByNorm.set(norm, targetId);
+            stage1Writers.push((batch) =>
+              batch.set(doc(db!, COLLECTIONS.PRODUCTS, targetId), {
+                id: targetId,
+                ownerId: uid,
+                name,
+                normalizedName: norm,
+                isFavorite,
+                lastCheckedAt: safeLastChecked,
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp(),
+              })
+            );
+          }
+        });
+
+        const stage2Writers: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
+        const queuedEntryIds = new Set<string>();
+        let migratedEntriesCount = 0;
+
+        legacyEntriesSnap.forEach((d) => {
+          const data = d.data() as DocumentData;
+          const mappedListId = listIdMap.get(String(data.listId ?? ''));
+          const mappedProdId = productIdMap.get(String(data.productId ?? ''));
+          if (!mappedListId || !mappedProdId) return;
+
+          const targetEntryId = makeEntryId(mappedListId, mappedProdId);
+          if (queuedEntryIds.has(targetEntryId)) return;
+          queuedEntryIds.add(targetEntryId);
+          const quantity = sanitizeQuantity(String(data.quantity ?? '1'));
+          migratedEntriesCount += 1;
+
+          if (existingEntryIds.has(targetEntryId)) {
+            stage2Writers.push((batch) =>
+              batch.update(doc(db!, COLLECTIONS.ENTRIES, targetEntryId), {
+                quantity,
+                updatedAt: serverTimestamp(),
+              })
+            );
+          } else {
+            existingEntryIds.add(targetEntryId);
+            stage2Writers.push((batch) =>
+              batch.set(doc(db!, COLLECTIONS.ENTRIES, targetEntryId), {
+                id: targetEntryId,
+                ownerId: uid,
+                listId: mappedListId,
+                productId: mappedProdId,
+                quantity,
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp(),
+              })
+            );
+          }
+        });
+
+        const commitChunked = async (
+          writers: Array<(batch: ReturnType<typeof writeBatch>) => void>
+        ) => {
+          const CHUNK = 350;
+          for (let i = 0; i < writers.length; i += CHUNK) {
+            const batch = writeBatch(db!);
+            writers.slice(i, i + CHUNK).forEach((fn) => fn(batch));
+            await batch.commit();
+          }
+        };
+
+        // Stage 1: Lists & Products must commit to server before Entries (rules check existsAfter)
+        await commitChunked(stage1Writers);
+        // Stage 2: Active pending entries
+        await commitChunked(stage2Writers);
+        // Stage 3: User settings
+        const legacySettingsData = legacySettingsSnap.exists()
+          ? (legacySettingsSnap.data() as DocumentData | undefined)
+          : undefined;
+        const legacySort: SortMode =
+          legacySettingsData?.defaultSort === 'alpha' ? 'alpha' : 'updatedAt';
+        const settingsRef = doc(db, COLLECTIONS.SETTINGS, uid);
+        if (targetSettingsSnap.exists()) {
+          await updateDoc(settingsRef, {
+            defaultSort: legacySort,
+            seededDefaults: true,
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          await setDoc(settingsRef, {
+            ownerId: uid,
+            defaultSort: legacySort,
+            seededDefaults: true,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        }
+
+        try {
+          window.localStorage.setItem(migrationMarkerKey, '1');
+        } catch {
+          // ignore storage quota errors
+        }
+
+        const totalMigrated = migratedListsCount + migratedProductsCount + migratedEntriesCount;
+        const summary = `Datos copiados desde ${chosenSourceId} a ${firestoreDatabaseId}: ${migratedListsCount} ubicaciones, ${migratedProductsCount} productos y ${migratedEntriesCount} pendientes.`;
+        pushToast({ message: summary, tone: 'success' }, 6000);
+        return { ok: true, migrated: totalMigrated, message: summary };
+      } catch (err) {
+        const msg = 'No se pudieron copiar los datos desde la base de origen.';
+        if (!options?.silentIfEmpty) {
+          pushToast({ message: msg, tone: 'error' });
+        }
+        console.error('Legacy migration error:', err);
+        return { ok: false, migrated: 0, message: msg };
+      } finally {
+        migrationRunningRef.current = false;
+        setIsMigratingLegacy(false);
+      }
+    },
+    [user, pushToast]
+  );
+
+  // Automatic first-run migration into active database, or seed defaults if brand new
   useEffect(() => {
     if (!isFirebaseConfigured || !user || !db) return;
     if (typeof navigator !== 'undefined' && !navigator.onLine) return;
-    if (!cloudLoadedFlags.lists || !cloudLoadedFlags.settings) return;
-    if (cloudSettings.seededDefaults || cloudLists.length > 0 || seedingRef.current) return;
+    if (
+      !cloudLoadedFlags.lists ||
+      !cloudLoadedFlags.products ||
+      !cloudLoadedFlags.entries ||
+      !cloudLoadedFlags.settings
+    ) {
+      return;
+    }
+    if (seedingRef.current || migrationRunningRef.current) return;
+
+    const uid = user.uid;
+    const migrationMarkerKey = `appCompras_migrated_to_${firestoreDatabaseId}_${uid}`;
+    let alreadyMigrated = false;
+    try {
+      alreadyMigrated = window.localStorage.getItem(migrationMarkerKey) === '1';
+    } catch {
+      alreadyMigrated = false;
+    }
+
+    const shouldTryLegacyMigration =
+      migrationSourceDbs.length > 0 &&
+      !alreadyMigrated &&
+      (!cloudSettings.seededDefaults || (cloudProducts.length === 0 && cloudEntries.length === 0));
+
+    const shouldSeedDefaults = !cloudSettings.seededDefaults && cloudLists.length === 0;
+
+    if (!shouldTryLegacyMigration && !shouldSeedDefaults) return;
 
     seedingRef.current = true;
-    const uid = user.uid;
     const uidPrefix = uid.replace(/[^a-zA-Z0-9]/g, '').slice(0, 8) || 'usr';
 
     (async () => {
       try {
+        if (shouldTryLegacyMigration) {
+          const result = await runLegacyMigration({ silentIfEmpty: true });
+          if (result.migrated > 0) {
+            return;
+          }
+        }
+
+        if (!shouldSeedDefaults) return;
+
         const batch = writeBatch(db!);
         const settingsDocRef = doc(db!, COLLECTIONS.SETTINGS, uid);
         batch.set(settingsDocRef, {
@@ -432,7 +773,18 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         handleFirestoreError(err, OperationType.WRITE, COLLECTIONS.LISTS);
       }
     })();
-  }, [user, cloudLoadedFlags.lists, cloudLoadedFlags.settings, cloudSettings.seededDefaults, cloudLists.length]);
+  }, [
+    user,
+    cloudLoadedFlags.lists,
+    cloudLoadedFlags.products,
+    cloudLoadedFlags.entries,
+    cloudLoadedFlags.settings,
+    cloudSettings.seededDefaults,
+    cloudLists.length,
+    cloudProducts.length,
+    cloudEntries.length,
+    runLegacyMigration,
+  ]);
 
   const lists = useMemo(
     () => [...cloudLists].sort((a, b) => a.order - b.order || a.createdAt - b.createdAt),
@@ -1354,6 +1706,9 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     exportBackupJson,
     importBackupJson,
     loadSampleData,
+    hasLegacyDatabase: migrationSourceDbs.length > 0,
+    isMigratingLegacy,
+    migrateFromLegacyDatabase: () => runLegacyMigration({ silentIfEmpty: false }),
     toasts,
     dismissToast,
     pushToast,

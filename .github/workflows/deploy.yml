@@ -1,4 +1,4 @@
-name: Deploy appCompras to Firebase Hosting
+name: Deploy appCompras to Firebase Hosting & Firestore Rules
 
 on:
   push:
@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: firebase-hosting-live
+  group: firebase-production-deploy
   cancel-in-progress: false
 
 jobs:
@@ -41,7 +41,19 @@ jobs:
       - name: Build production bundle
         env:
           VITE_BASE_PATH: '/'
+          VITE_FIRESTORE_DATABASE_ID: 'appcompras'
         run: npm run build
+
+      - name: Deploy Firestore security rules (appcompras & dev-appcompras)
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          SA_FILE="$RUNNER_TEMP/firebase-sa.json"
+          trap 'rm -f "$SA_FILE"' EXIT
+          printf '%s' "$FIREBASE_SA" > "$SA_FILE"
+          chmod 600 "$SA_FILE"
+          export GOOGLE_APPLICATION_CREDENTIALS="$SA_FILE"
+          npx --yes firebase-tools deploy --only firestore:rules --project nodal-world-wmn89 --non-interactive
 
       - name: Deploy to Firebase Hosting
         uses: FirebaseExtended/action-hosting-deploy@v0

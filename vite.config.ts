@@ -15,11 +15,30 @@ function resolveBasePath(): string {
   return '/';
 }
 
-export default defineConfig(() => {
+function resolveAppVersion(): string {
+  try {
+    const pkgRaw = fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf8');
+    const pkg = JSON.parse(pkgRaw) as { version?: string };
+    const baseVersion = pkg.version && pkg.version !== '0.0.0' ? pkg.version : '1.0.1';
+    if (process.env.GITHUB_RUN_NUMBER) {
+      return `${baseVersion}.${process.env.GITHUB_RUN_NUMBER}`;
+    }
+    return baseVersion;
+  } catch {
+    return '1.0.1';
+  }
+}
+
+export default defineConfig(({command}) => {
   const base = resolveBasePath();
+  const appVersion = resolveAppVersion();
+  const isDevServe = command === 'serve';
 
   return {
     base,
+    define: {
+      __APP_VERSION__: JSON.stringify(appVersion),
+    },
     plugins: [
       react(),
       tailwindcss(),
@@ -28,8 +47,10 @@ export default defineConfig(() => {
         includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         manifest: {
           id: base,
-          name: 'appCompras — Listas de la compra',
-          short_name: 'appCompras',
+          name: isDevServe
+            ? 'appCompras_dev — Listas de la compra'
+            : `appCompras v${appVersion} — Listas de la compra`,
+          short_name: isDevServe ? 'appCompras_dev' : 'appCompras',
           description: 'Listas de la compra por ubicaciones con favoritos, historial inteligente y soporte offline.',
           theme_color: '#15803d',
           background_color: '#f7f8f7',

@@ -4,10 +4,12 @@ import {
   ArrowUp,
   Check,
   Cloud,
+  Database,
   Download,
   LogOut,
   Pencil,
   Plus,
+  RefreshCw,
   Search,
   ShieldCheck,
   Smartphone,
@@ -31,6 +33,8 @@ import {
   AUTHORIZED_EMAILS,
   COLLECTIONS,
   firebaseProjectId,
+  firestoreDatabaseId,
+  isDevDatabase,
   offlinePersistenceEnabled,
 } from '../firebase/config';
 import { useShoppingStore } from '../store/useShoppingStore';
@@ -64,6 +68,9 @@ export const SettingsView: React.FC = () => {
     exportBackupJson,
     importBackupJson,
     loadSampleData,
+    hasLegacyDatabase,
+    isMigratingLegacy,
+    migrateFromLegacyDatabase,
     pushToast,
   } = useShoppingStore();
 
@@ -279,7 +286,11 @@ export const SettingsView: React.FC = () => {
 
           <p className="text-[11px] text-zinc-400">
             Proyecto Firebase: <span className="font-mono text-zinc-500">{firebaseProjectId}</span>
-            {' · '}Persistencia offline de Firestore:{' '}
+            {' · '}Base de datos:{' '}
+            <span className="font-mono text-zinc-600 font-medium">
+              {firestoreDatabaseId} ({isDevDatabase ? 'Desarrollo' : 'Producción'})
+            </span>
+            {' · '}Persistencia offline:{' '}
             {offlinePersistenceEnabled ? 'Habilitada (IndexedDB)' : 'Estándar'}
             {' · '}Colecciones:{' '}
             <span className="font-mono">{Object.values(COLLECTIONS).join(', ')}</span>
@@ -735,6 +746,44 @@ export const SettingsView: React.FC = () => {
                 Exporta o restaura tus ubicaciones, catálogo, favoritos y listas pendientes.
               </p>
             </div>
+
+            {/* Legacy / Prod->Dev DB Migration trigger */}
+            {hasLegacyDatabase && (
+              <div className="pt-4 border-t border-zinc-100 flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-xs font-semibold text-zinc-700">
+                    {isDevDatabase
+                      ? 'Copiar datos de producción a pruebas'
+                      : 'Trasladar datos desde base anterior'}
+                  </p>
+                  <p className="text-[11px] text-zinc-500">
+                    {isDevDatabase ? (
+                      <>
+                        Copia tus listas y productos en <span className="font-mono">{firestoreDatabaseId}</span> sin modificar los datos reales.
+                      </>
+                    ) : (
+                      <>
+                        Copia tus ubicaciones, catálogo, favoritos y pendientes anteriores a{' '}
+                        <span className="font-mono">{firestoreDatabaseId}</span>.
+                      </>
+                    )}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={!isOnline || isMigratingLegacy}
+                  onClick={() => void migrateFromLegacyDatabase()}
+                  className="inline-flex items-center gap-1.5 min-h-[40px] rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:bg-zinc-200 disabled:text-zinc-400 px-3.5 py-2 text-xs font-semibold text-white transition-colors whitespace-nowrap shrink-0"
+                >
+                  {isMigratingLegacy ? (
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Database className="w-3.5 h-3.5" />
+                  )}
+                  <span>{isMigratingLegacy ? 'Copiando...' : 'Copiar ahora'}</span>
+                </button>
+              </div>
+            )}
 
             {/* Discrete Sample Data Loader */}
             <div className="pt-4 border-t border-zinc-100 flex items-center justify-between gap-3">

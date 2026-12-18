@@ -85,7 +85,8 @@ export interface AppBackupPayload {
   }>;
 }
 
-export const APP_VERSION = '1.0.0';
+export const APP_VERSION: string =
+  typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.0.2';
 
 export const LOCATION_COLORS: Array<{ hex: string; label: string }> = [
   { hex: '#059669', label: 'Esmeralda' },
