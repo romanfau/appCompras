@@ -24,7 +24,6 @@ import {
 } from 'firebase/firestore';
 import {
   auth,
-  AUTHORIZED_EMAILS,
   COLLECTIONS,
   db,
   DEV_FIRESTORE_DATABASE_ID,
@@ -240,9 +239,9 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
       if (nextUser) {
-        if (!isEmailAuthorized(nextUser.email)) {
+        if (!nextUser.emailVerified || !isEmailAuthorized(nextUser.email)) {
           setAuthError(
-            `El correo ${nextUser.email ?? ''} no está autorizado en la configuración de appCompras.`
+            `Acceso restringido: esta aplicación es de uso privado y la cuenta ${nextUser.email ?? 'seleccionada'} no tiene permiso para entrar.`
           );
           await firebaseSignOut(auth!);
           setUser(null);
@@ -929,7 +928,7 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [user, pushToast]
   );
 
-  // Automatic first-run migration into active database, or seed defaults if brand new
+  // Seed default locations (SanAgus, Sejas) only for brand-new accounts; never auto-copy across databases
   useEffect(() => {
     if (!isFirebaseConfigured || !user || !db || databaseRestoring) return;
     if (typeof navigator !== 'undefined' && !navigator.onLine) return;
@@ -944,43 +943,15 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
     if (seedingRef.current || migrationRunningRef.current) return;
 
-    const uid = user.uid;
-    const migrationMarkerKey = `appCompras_migrated_v2_${firestoreDatabaseId}_${uid}`;
-    let alreadyMigrated = false;
-    try {
-      alreadyMigrated = window.localStorage.getItem(migrationMarkerKey) === '1';
-    } catch {
-      alreadyMigrated = false;
-    }
-
-    const shouldTryLegacyMigration =
-      migrationSourceDbs.length > 0 &&
-      !alreadyMigrated &&
-      cloudProducts.length === 0 &&
-      cloudEntries.length === 0;
-
     const shouldSeedDefaults = !cloudSettings.seededDefaults && cloudLists.length === 0;
+    if (!shouldSeedDefaults) return;
 
-    if (!shouldTryLegacyMigration && !shouldSeedDefaults) return;
-
+    const uid = user.uid;
     seedingRef.current = true;
     const uidPrefix = uid.replace(/[^a-zA-Z0-9]/g, '').slice(0, 8) || 'usr';
 
     (async () => {
       try {
-        if (shouldTryLegacyMigration) {
-          const result = await runLegacyMigration({ silentIfEmpty: true });
-          if (!result.ok) {
-            seedingRef.current = false;
-            return;
-          }
-          if (result.migrated > 0) {
-            return;
-          }
-        }
-
-        if (!shouldSeedDefaults) return;
-
         const batch = writeBatch(db!);
         const settingsDocRef = doc(db!, COLLECTIONS.SETTINGS, uid);
         batch.set(settingsDocRef, {
@@ -1024,9 +995,6 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     serverSyncedFlags.settings,
     cloudSettings.seededDefaults,
     cloudLists.length,
-    cloudProducts.length,
-    cloudEntries.length,
-    runLegacyMigration,
   ]);
 
   const lists = useMemo(
@@ -1057,10 +1025,10 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setAuthError(null);
     try {
       const result = await signInWithPopup(auth, googleProvider);
-      if (!isEmailAuthorized(result.user.email)) {
+      if (!result.user.emailVerified || !isEmailAuthorized(result.user.email)) {
         await firebaseSignOut(auth);
         setAuthError(
-          `Acceso restringido: ${result.user.email ?? 'esta cuenta'} no está autorizada (${AUTHORIZED_EMAILS.length} correos en lista blanca).`
+          `Acceso restringido: esta aplicación es de uso privado y la cuenta ${result.user.email ?? 'seleccionada'} no tiene permiso para entrar.`
         );
         return;
       }

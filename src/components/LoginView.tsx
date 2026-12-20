@@ -2,7 +2,7 @@ import React from 'react';
 import { CheckSquare, CloudOff, LogIn, ShieldCheck, WifiOff, X } from 'lucide-react';
 import { useShoppingStore } from '../store/useShoppingStore';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
-import { isDevDatabase } from '../firebase/config';
+import { AUTHORIZED_EMAILS, isDevDatabase } from '../firebase/config';
 import { APP_VERSION } from '../types/shopping';
 
 export const LoginView: React.FC = () => {
@@ -20,13 +20,17 @@ export const LoginView: React.FC = () => {
           </div>
           <div>
             <h1 className="font-display text-2xl font-extrabold tracking-tight text-zinc-900 flex items-baseline justify-center gap-2">
-              <span>{isDevDatabase ? 'appCompras-dev' : 'appCompras'}</span>
+              <span className={isDevDatabase ? 'bg-yellow-300 px-2 py-0.5 rounded-md' : ''}>
+                {isDevDatabase ? 'appCompras-dev' : 'appCompras'}
+              </span>
               <span className="text-xs font-semibold text-zinc-400 tabular-nums">
                 v{APP_VERSION}
               </span>
             </h1>
             <p className="mt-1.5 text-sm text-zinc-500 leading-relaxed">
-              Inicia sesión con Google para acceder a tus listas de la compra sincronizadas.
+              {AUTHORIZED_EMAILS.length > 0
+                ? 'Aplicación privada de acceso exclusivo. Inicia sesión con la cuenta de Google autorizada.'
+                : 'Inicia sesión con Google para acceder a tus listas de la compra sincronizadas.'}
             </p>
           </div>
         </div>
@@ -86,7 +90,9 @@ export const LoginView: React.FC = () => {
           <div className="flex items-start gap-2.5">
             <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
             <p className="leading-relaxed">
-              Tus listas y productos se guardan de forma privada en tu cuenta de Firebase.
+              {AUTHORIZED_EMAILS.length > 0
+                ? 'Acceso restringido únicamente al propietario en la app y en Firebase.'
+                : 'Tus listas y productos se guardan de forma privada en tu cuenta de Firebase.'}
             </p>
           </div>
         </div>

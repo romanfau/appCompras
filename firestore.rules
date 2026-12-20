@@ -27,12 +27,12 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    // Verified Google account check.
-    // OPTIONAL EMAIL ALLOWLIST: To restrict Firestore access strictly to specific emails,
-    // uncomment and edit the email check below, then redeploy rules:
-    //   && request.auth.token.email in ['tu-correo@gmail.com', 'pareja@gmail.com']
+    // Exclusive owner access: requires a verified Google account matching the sole owner email.
     function isVerified() {
-      return isSignedIn() && request.auth.token.email_verified == true;
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() == 'romanfau@gmail.com';
     }
 
     function isOwner(ownerId) {

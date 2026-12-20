@@ -99,14 +99,11 @@ const resolvedConfig: FirebaseWebConfig = {
 };
 
 /**
- * LISTA BLANCA DE CORREOS AUTORIZADOS (Opcional)
- * - Déjalo vacío (`[]`) para permitir cualquier cuenta de Google verificada
- *   (cada usuario solo ve y modifica sus propios datos aislados por `ownerId`).
- * - Añade correos concretos (ej. `['tu-correo@gmail.com']`) para restringir
- *   el acceso únicamente a esas cuentas. Para máxima seguridad, replica la
- *   misma lista en `firestore.rules` dentro de `isVerified()`.
+ * LISTA BLANCA DE CORREOS AUTORIZADOS (Acceso exclusivo)
+ * Restringe el inicio de sesión en la aplicación únicamente al propietario.
+ * Esta misma restricción se aplica también en `firestore.rules` (en `isVerified()`).
  */
-export const AUTHORIZED_EMAILS: string[] = [];
+export const AUTHORIZED_EMAILS: string[] = ['romanfau@gmail.com'];
 
 export function isEmailAuthorized(email: string | null | undefined): boolean {
   if (AUTHORIZED_EMAILS.length === 0) return true;
@@ -183,35 +180,16 @@ if (isFirebaseConfigured) {
     db = dbId ? getFirestore(app, dbId) : getFirestore(app);
   }
 
-  // Read-only source databases for one-way copy into the active database:
-  // - In dev (dbcompras-dev): read from production (dbcompras), falling back to previous DBs
-  // - In prod (dbcompras): read from previous production DB (appcompras), falling back to legacy DB
-  if (resolvedConfig.projectId === 'nodal-world-wmn89' && dbId) {
-    const candidateIds =
-      dbId === DEV_FIRESTORE_DATABASE_ID
-        ? [
-            PROD_FIRESTORE_DATABASE_ID,
-            PREVIOUS_PROD_DATABASE_ID,
-            PREVIOUS_DEV_DATABASE_ID,
-            LEGACY_FIRESTORE_DATABASE_ID,
-            DEFAULT_FIRESTORE_DATABASE_ID,
-          ]
-        : dbId === PROD_FIRESTORE_DATABASE_ID
-          ? [
-              PREVIOUS_PROD_DATABASE_ID,
-              LEGACY_FIRESTORE_DATABASE_ID,
-              PREVIOUS_DEV_DATABASE_ID,
-              DEFAULT_FIRESTORE_DATABASE_ID,
-            ]
-          : [];
-
-    for (const sourceId of candidateIds) {
-      if (sourceId === dbId) continue;
-      try {
-        migrationSourceDbs.push({ id: sourceId, db: getFirestore(app, sourceId) });
-      } catch {
-        // Ignore unavailable source database handle
-      }
+  // Read-only production database handle available ONLY in dev (dbcompras-dev)
+  // for explicit manual "Copiar datos de producción a desarrollo" in Settings.
+  if (resolvedConfig.projectId === 'nodal-world-wmn89' && dbId === DEV_FIRESTORE_DATABASE_ID) {
+    try {
+      migrationSourceDbs.push({
+        id: PROD_FIRESTORE_DATABASE_ID,
+        db: getFirestore(app, PROD_FIRESTORE_DATABASE_ID),
+      });
+    } catch {
+      // Ignore unavailable source database handle
     }
   }
 }

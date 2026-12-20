@@ -121,4 +121,13 @@ export const DIRTY_DOZEN_CASES: DirtyDozenCase[] = [
     operation: 'list',
     expected: 'PERMISSION_DENIED',
   },
+  {
+    id: 13,
+    name: 'Unauthorized Verified Google Account Access (non-owner email)',
+    collection: 'appCompras_lists',
+    docId: 'lst_other',
+    operation: 'create',
+    payload: { id: 'lst_other', ownerId: 'other_verified_uid', name: 'Intruso', color: '#059669', order: 0 },
+    expected: 'PERMISSION_DENIED',
+  },
 ];

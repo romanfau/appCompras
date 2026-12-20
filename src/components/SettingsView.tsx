@@ -328,13 +328,13 @@ export const SettingsView: React.FC = () => {
 
             <div>
               <dt className="text-xs text-zinc-500">Aislamiento y seguridad</dt>
-              <dd className="mt-1 font-mono text-sm sm:text-[15px] font-semibold text-zinc-900">
-                appCompras_*
+              <dd className="mt-1 text-sm sm:text-[15px] font-bold text-zinc-900">
+                {AUTHORIZED_EMAILS.length > 0 ? 'Acceso exclusivo' : 'Datos privados'}
               </dd>
-              <p className="text-[11px] text-zinc-500 mt-0.5">
+              <p className="text-[11px] text-zinc-500 mt-0.5 break-all">
                 {AUTHORIZED_EMAILS.length > 0
-                  ? `${AUTHORIZED_EMAILS.length} correos autorizados`
-                  : 'Datos privados por usuario'}
+                  ? `Solo ${AUTHORIZED_EMAILS.join(', ')} · appCompras_*`
+                  : 'appCompras_* · por usuario'}
               </p>
             </div>
 

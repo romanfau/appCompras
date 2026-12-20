@@ -4,7 +4,6 @@ import {
   ListChecks,
   Plus,
   RefreshCw,
-  Settings,
   Star,
 } from 'lucide-react';
 import { APP_VERSION, type EnrichedEntry, type ShoppingList, type ViewTab } from './types/shopping';
@@ -179,7 +178,11 @@ const AppShell: React.FC = () => {
           <CheckSquare className="w-6 h-6 stroke-[2.25]" />
         </div>
         <div className="flex items-baseline gap-1.5">
-          <span className="font-display text-lg font-extrabold tracking-tight text-zinc-900">
+          <span
+            className={`font-display text-lg font-extrabold tracking-tight text-zinc-900 ${
+              isDevDatabase ? 'bg-yellow-300 px-1.5 py-0.5 rounded-md' : ''
+            }`}
+          >
             {isDevDatabase ? 'appCompras-dev' : 'appCompras'}
           </span>
           <span className="text-[11px] font-semibold text-zinc-400 tabular-nums">
@@ -317,7 +320,11 @@ const AppShell: React.FC = () => {
               <CheckSquare className="w-4.5 h-4.5 stroke-[2.25]" />
             </div>
             <span className="flex items-baseline gap-1.5">
-              <span className="font-display text-lg font-extrabold tracking-tight text-zinc-900">
+              <span
+                className={`font-display text-lg font-extrabold tracking-tight text-zinc-900 ${
+                  isDevDatabase ? 'bg-yellow-300 px-1.5 py-0.5 rounded-md' : ''
+                }`}
+              >
                 {isDevDatabase ? 'appCompras-dev' : 'appCompras'}
               </span>
               <span className="text-[11px] font-semibold text-zinc-400 tabular-nums">
@@ -334,47 +341,42 @@ const AppShell: React.FC = () => {
             {renderTopMenuItems()}
           </nav>
 
-          {/* Right: Connectivity + User Avatar + Settings Gear Icon ONLY */}
+          {/* Right: Connectivity + User Avatar (opens Settings) */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <ConnectivityBadge compact onClick={() => setActiveTab('settings')} />
 
-            {/* User Avatar */}
+            {/* User Avatar -> Settings */}
             <button
               type="button"
               disabled={authBusy}
               onClick={handleAvatarClick}
-              title={`${user.displayName || 'Usuario'} (${user.email || ''})`}
-              aria-label={`Cuenta de ${user.displayName || user.email || 'usuario'}`}
-              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full hover:bg-zinc-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+              title={`Configuración · ${user.displayName || 'Usuario'} (${user.email || ''})`}
+              aria-label={`Configuración y cuenta de ${user.displayName || user.email || 'usuario'}`}
+              aria-current={activeTab === 'settings' ? 'page' : undefined}
+              className={`min-h-[44px] min-w-[44px] -mr-1.5 flex items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 ${
+                activeTab === 'settings' ? 'bg-emerald-50' : 'hover:bg-zinc-100'
+              }`}
             >
               {user.photoURL ? (
                 <img
                   src={user.photoURL}
                   alt={user.displayName ?? 'Usuario'}
                   referrerPolicy="no-referrer"
-                  className="w-8 h-8 rounded-full object-cover border border-zinc-200"
+                  className={`w-8 h-8 rounded-full object-cover ${
+                    activeTab === 'settings'
+                      ? 'ring-2 ring-emerald-700 ring-offset-1'
+                      : 'border border-zinc-200'
+                  }`}
                 />
               ) : (
-                <span className="w-8 h-8 rounded-full bg-emerald-700 text-white text-xs font-bold flex items-center justify-center">
+                <span
+                  className={`w-8 h-8 rounded-full bg-emerald-700 text-white text-xs font-bold flex items-center justify-center ${
+                    activeTab === 'settings' ? 'ring-2 ring-emerald-700 ring-offset-1' : ''
+                  }`}
+                >
                   {userInitials}
                 </span>
               )}
-            </button>
-
-            {/* Settings Icon Only (right next to User Avatar) */}
-            <button
-              type="button"
-              onClick={() => setActiveTab('settings')}
-              title="Configuración"
-              aria-label="Configuración"
-              aria-current={activeTab === 'settings' ? 'page' : undefined}
-              className={`min-h-[44px] min-w-[44px] -mr-1.5 flex items-center justify-center rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 ${
-                activeTab === 'settings'
-                  ? 'text-emerald-700 bg-emerald-50'
-                  : 'text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100'
-              }`}
-            >
-              <Settings className="w-5 h-5" />
             </button>
           </div>
         </div>

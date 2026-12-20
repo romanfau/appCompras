@@ -2,7 +2,7 @@
 
 ## 1. Data Invariants
 1. **Namespace Isolation**: All appCompras collections are strictly prefixed (`appCompras_lists`, `appCompras_products`, `appCompras_entries`, `appCompras_settings`) so they never collide with other apps sharing the same Firebase project. A default-deny rule blocks all unmatched paths.
-2. **Verified Identity Ownership**: Every read and write requires `request.auth != null && request.auth.token.email_verified == true`. Users may only read, list, create, update, or delete documents where `ownerId == request.auth.uid` (and `userId == request.auth.uid` for settings).
+2. **Exclusive Verified Owner Identity**: Every read and write requires `request.auth != null && request.auth.token.email_verified == true && request.auth.token.email.lower() == 'romanfau@gmail.com'`. No other Google account may read, list, create, update, or delete any document, even if verified. Owner documents additionally enforce `ownerId == request.auth.uid` (and `userId == request.auth.uid` for settings).
 3. **Referential Integrity ("Todo" Rule)**: An active `ListEntry` in `appCompras_entries` CANNOT exist unless both its `listId` exists in `appCompras_lists` (owned by `request.auth.uid`) AND its `productId` exists in `appCompras_products` (owned by `request.auth.uid`) post-batch (`existsAfter`/`getAfter`). No item can belong only to "Todo".
 4. **Immutable Core Fields**: `id`, `ownerId`, `createdAt`, and (on entries) `listId` and `productId` are immutable after creation.
 5. **Temporal Integrity**: `createdAt == request.time` on creation; `updatedAt == request.time` on creation and update.
@@ -34,3 +34,5 @@
     Updating `appCompras_entries/lst_1__prd_1` with `{ quantity: 999999, updatedAt: serverTimestamp() }` (number instead of string) or `quantity: "x".repeat(41)`.
 12. **Blanket List Query Scraping**:
     Running `getDocs(collection(db, "appCompras_products"))` without `where("ownerId", "==", request.auth.uid)` when another user's documents exist.
+13. **Unauthorized Verified Google Account Access**:
+    Valid payload or read request sent by a verified Google account whose `auth.token.email` is not `romanfau@gmail.com` (e.g. `other.user@gmail.com`).
