@@ -43,5 +43,5 @@ jobs:
           VITE_FIRESTORE_DATABASE_ID: 'dbcompras'
         run: npm run build
 
-      - name: Deploy Firestore rules (dbcompras & dbcompras-dev) and Hosting (appcompras.web.app)
+      - name: Deploy Firestore rules (dbcompras & dbcompras-dev) and Hosting (appcompras-romanfau.web.app)
         run: npx --yes firebase-tools deploy --only firestore:rules,hosting --project nodal-world-wmn89 --non-interactive

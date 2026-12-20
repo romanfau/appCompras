@@ -10,7 +10,7 @@
     }
   ],
   "hosting": {
-    "site": "appcompras",
+    "site": "appcompras-romanfau",
     "public": "dist",
     "ignore": [
       "firebase.json",

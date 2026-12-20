@@ -38,5 +38,5 @@ El repositorio incluye `firebase.json`, `.firebaserc` y los workflows en `.githu
 Google Cloud bloquea la descarga de claves JSON estáticas en proyectos nuevos. El workflow utiliza autenticación OIDC temporal (**Workload Identity Federation**) vinculada exclusivamente al repositorio `romanfau/appCompras`, sin secretos en GitHub:
 1. Abre **Google Cloud Shell** en el proyecto `nodal-world-wmn89` y crea la cuenta de servicio `github-firebase-deploy` junto con el Pool (`github-actions-pool`) y el Proveedor OIDC (`github-actions-provider`) restringidos a `romanfau/appCompras`.
 2. Concede a `github-firebase-deploy@nodal-world-wmn89.iam.gserviceaccount.com` los roles `roles/firebasehosting.admin`, `roles/firebaserules.admin`, `roles/firebase.viewer`, `roles/datastore.viewer` y `roles/serviceusage.serviceUsageConsumer`.
-3. Haz `push` a `main` (o pulsa **Run workflow** en la pestaña **Actions**): la app quedará publicada en `https://appcompras.web.app` junto con las reglas de `dbcompras` y `dbcompras-dev`.
+3. Haz `push` a `main` (o pulsa **Run workflow** en la pestaña **Actions**): la app quedará publicada en `https://appcompras-romanfau.web.app` junto con las reglas de `dbcompras` y `dbcompras-dev`.
 
