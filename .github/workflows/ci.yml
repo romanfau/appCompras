@@ -1,0 +1,51 @@
+name: CI — Verify Types, Security Rules, Tests & Build
+
+on:
+  pull_request:
+    branches:
+      - main
+      - master
+      - dev
+      - develop
+  push:
+    branches:
+      - dev
+      - develop
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm install --legacy-peer-deps --no-audit --no-fund
+
+      - name: TypeScript typecheck
+        run: npm run lint
+
+      - name: Lint Firestore security rules
+        run: npm run lint:rules
+
+      - name: Run automated tests
+        run: npm test
+
+      - name: Verify production build
+        env:
+          VITE_BASE_PATH: '/'
+          VITE_FIRESTORE_DATABASE_ID: 'dbcompras'
+        run: npm run build

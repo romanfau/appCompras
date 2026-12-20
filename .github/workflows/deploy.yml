@@ -37,6 +37,15 @@ jobs:
       - name: Install dependencies
         run: npm install --legacy-peer-deps --no-audit --no-fund
 
+      - name: TypeScript typecheck
+        run: npm run lint
+
+      - name: Lint Firestore security rules
+        run: npm run lint:rules
+
+      - name: Run automated tests
+        run: npm test
+
       - name: Build production bundle
         env:
           VITE_BASE_PATH: '/'

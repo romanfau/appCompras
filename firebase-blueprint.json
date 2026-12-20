@@ -156,7 +156,7 @@
     },
     "UserSettings": {
       "title": "UserSettings",
-      "description": "User preferences for appCompras including default sort order and seed tracking.",
+      "description": "User preferences for appCompras including seed tracking.",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -165,11 +165,6 @@
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$",
           "description": "Firebase Auth UID matching the document ID."
-        },
-        "defaultSort": {
-          "type": "string",
-          "enum": ["updatedAt", "alpha"],
-          "description": "Default list sort criterion when opening views."
         },
         "seededDefaults": {
           "type": "boolean",
@@ -186,7 +181,7 @@
           "description": "Server timestamp when settings were last updated."
         }
       },
-      "required": ["ownerId", "defaultSort", "seededDefaults", "createdAt", "updatedAt"]
+      "required": ["ownerId", "seededDefaults", "createdAt", "updatedAt"]
     }
   },
   "firestore": {

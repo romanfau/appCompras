@@ -1,0 +1,26 @@
+{
+  "appName": "appCompras",
+  "devAppName": "appCompras-dev",
+  "shortName": "appCompras",
+  "devShortName": "Compras-dev",
+  "titleSubtitle": "Lista de la compra",
+  "description": "PWA mobile-first para gestionar listas de la compra por ubicaciones, favoritos e historial inteligente con sincronización Firebase y soporte offline.",
+  "manifestDescription": "Listas de la compra por ubicaciones con favoritos, historial inteligente y soporte offline.",
+  "productionUrl": "https://appcompras-romanfau.web.app",
+  "storagePrefix": "appCompras_",
+  "collectionPrefix": "appCompras_",
+  "lang": "es",
+  "theme": {
+    "themeColor": "#0f172a",
+    "backgroundColor": "#f8fafc",
+    "accentColor": "#059669"
+  },
+  "authorizedEmails": [
+    "romanfau@gmail.com"
+  ],
+  "firebase": {
+    "managedProjectId": "nodal-world-wmn89",
+    "prodDatabaseId": "dbcompras",
+    "devDatabaseId": "dbcompras-dev"
+  }
+}

@@ -1,0 +1,196 @@
+import {
+  deleteField,
+  doc,
+  getDoc,
+  serverTimestamp,
+  setDoc,
+  Timestamp,
+  updateDoc,
+  type DocumentData,
+  type Firestore,
+} from 'firebase/firestore';
+import type { ProdSyncSourceDb } from '../../../core/firebase/config';
+import {
+  clampPastTimestampMillis,
+  toNullableMillis,
+  type BatchWriteOp,
+} from '../../../core/firebase/firestoreHelpers';
+import {
+  runProdToDevSync,
+  type ProdToDevSyncResult,
+} from '../../../core/services/genericProdToDevSync';
+import { SHOPPING_COLLECTIONS } from '../config/collections';
+import { FIELD_LIMITS } from '../types/shopping';
+import {
+  makeEntryId,
+  makeSafeId,
+  normalizeProductName,
+  sanitizeHexColor,
+  sanitizeName,
+  sanitizeQuantity,
+} from '../utils/normalize';
+
+export type { ProdToDevSyncResult };
+
+const SAFE_ID_PATTERN = /^[a-zA-Z0-9_-]{1,128}$/;
+
+interface ShoppingSyncContext {
+  listIdMap: Map<string, string>;
+  productIdMap: Map<string, string>;
+}
+
+/**
+ * Shopping domain adapter on top of the reusable `runProdToDevSync` engine:
+ * Declares collection read order, referential-integrity delete order,
+ * Stage 1 (lists + products) & Stage 2 (entries) sanitizers, and settings cleanup.
+ */
+export async function syncProductionToDevelopment(params: {
+  uid: string;
+  targetDb: Firestore;
+  source: ProdSyncSourceDb;
+}): Promise<ProdToDevSyncResult> {
+  return runProdToDevSync<ShoppingSyncContext>({
+    uid: params.uid,
+    targetDb: params.targetDb,
+    source: params.source,
+    collectionsToRead: [
+      SHOPPING_COLLECTIONS.LISTS,
+      SHOPPING_COLLECTIONS.PRODUCTS,
+      SHOPPING_COLLECTIONS.ENTRIES,
+    ],
+    // Delete entries first so child docs are wiped before parent lists/products
+    deleteStages: [
+      [SHOPPING_COLLECTIONS.ENTRIES],
+      [SHOPPING_COLLECTIONS.PRODUCTS, SHOPPING_COLLECTIONS.LISTS],
+    ],
+    createContext: () => ({
+      listIdMap: new Map(),
+      productIdMap: new Map(),
+    }),
+    writeStages: [
+      {
+        name: 'catalogAndLists',
+        buildOps: ({ uid, targetDb, sourceDocs, context }) => {
+          const ops: BatchWriteOp[] = [];
+          let listsCount = 0;
+          let productsCount = 0;
+
+          (sourceDocs[SHOPPING_COLLECTIONS.LISTS] ?? []).forEach((d, idx) => {
+            const data = d.data() as DocumentData;
+            const name = sanitizeName(String(data.name ?? ''), FIELD_LIMITS.LIST_NAME_MAX);
+            if (!name || !normalizeProductName(name)) return;
+            const color = sanitizeHexColor(String(data.color ?? '#059669'));
+            const order =
+              typeof data.order === 'number' && Number.isFinite(data.order)
+                ? Math.max(0, Math.min(10000, Math.floor(data.order)))
+                : idx;
+            const targetId = SAFE_ID_PATTERN.test(d.id) ? d.id : makeSafeId('lst', uid);
+            context.listIdMap.set(d.id, targetId);
+            listsCount += 1;
+
+            ops.push((batch) =>
+              batch.set(doc(targetDb, SHOPPING_COLLECTIONS.LISTS, targetId), {
+                id: targetId,
+                ownerId: uid,
+                name,
+                color,
+                order,
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp(),
+              })
+            );
+          });
+
+          (sourceDocs[SHOPPING_COLLECTIONS.PRODUCTS] ?? []).forEach((d) => {
+            const data = d.data() as DocumentData;
+            const name = sanitizeName(String(data.name ?? ''), FIELD_LIMITS.PRODUCT_NAME_MAX);
+            const norm = normalizeProductName(name);
+            if (!name || !norm) return;
+            const isFavorite = Boolean(data.isFavorite);
+            const rawLastChecked = toNullableMillis(data.lastCheckedAt);
+            const safeLastChecked =
+              rawLastChecked !== null
+                ? Timestamp.fromMillis(clampPastTimestampMillis(rawLastChecked))
+                : null;
+            const targetId = SAFE_ID_PATTERN.test(d.id) ? d.id : makeSafeId('prd', uid);
+            context.productIdMap.set(d.id, targetId);
+            productsCount += 1;
+
+            ops.push((batch) =>
+              batch.set(doc(targetDb, SHOPPING_COLLECTIONS.PRODUCTS, targetId), {
+                id: targetId,
+                ownerId: uid,
+                name,
+                normalizedName: norm,
+                isFavorite,
+                lastCheckedAt: safeLastChecked,
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp(),
+              })
+            );
+          });
+
+          return {
+            ops,
+            count: listsCount + productsCount,
+            subCounts: { lists: listsCount, products: productsCount },
+          };
+        },
+      },
+      {
+        name: 'entries',
+        buildOps: ({ uid, targetDb, sourceDocs, context }) => {
+          const ops: BatchWriteOp[] = [];
+          const queuedEntryIds = new Set<string>();
+          let entriesCount = 0;
+
+          (sourceDocs[SHOPPING_COLLECTIONS.ENTRIES] ?? []).forEach((d) => {
+            const data = d.data() as DocumentData;
+            const mappedListId = context.listIdMap.get(String(data.listId ?? ''));
+            const mappedProdId = context.productIdMap.get(String(data.productId ?? ''));
+            if (!mappedListId || !mappedProdId) return;
+
+            const targetEntryId = makeEntryId(mappedListId, mappedProdId);
+            if (queuedEntryIds.has(targetEntryId)) return;
+            queuedEntryIds.add(targetEntryId);
+            entriesCount += 1;
+
+            ops.push((batch) =>
+              batch.set(doc(targetDb, SHOPPING_COLLECTIONS.ENTRIES, targetEntryId), {
+                id: targetEntryId,
+                ownerId: uid,
+                listId: mappedListId,
+                productId: mappedProdId,
+                quantity: sanitizeQuantity(String(data.quantity ?? '1')),
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp(),
+              })
+            );
+          });
+
+          return { ops, count: entriesCount };
+        },
+      },
+    ],
+    afterSync: async ({ uid, targetDb }) => {
+      const settingsRef = doc(targetDb, SHOPPING_COLLECTIONS.SETTINGS, uid);
+      const devSettingsSnap = await getDoc(settingsRef);
+      if (devSettingsSnap.exists()) {
+        await updateDoc(settingsRef, {
+          seededDefaults: true,
+          defaultSort: deleteField(),
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await setDoc(settingsRef, {
+          ownerId: uid,
+          seededDefaults: true,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+    },
+    formatSummary: ({ counts, targetDbId, sourceDbId }) =>
+      `Base ${targetDbId} limpiada y copiada desde ${sourceDbId}: ${counts.lists ?? 0} ubicaciones, ${counts.products ?? 0} productos y ${counts.entries ?? 0} pendientes.`,
+  });
+}

@@ -6,21 +6,25 @@ import {
   RefreshCw,
   Star,
 } from 'lucide-react';
-import { APP_VERSION, type EnrichedEntry, type ShoppingList, type ViewTab } from './types/shopping';
-import { firestoreDatabaseId, isDevDatabase } from './firebase/config';
-import { ShoppingProvider, useShoppingStore } from './store/useShoppingStore';
-import { ErrorBoundary } from './components/ErrorBoundary';
-import { ConnectivityBadge, OfflineBanner } from './components/ConnectivityBadge';
-import { LoginView } from './components/LoginView';
-import { ShoppingListView } from './components/ShoppingListView';
-import { FavoritesView } from './components/FavoritesView';
-import { SettingsView } from './components/SettingsView';
-import { AddProductSheet } from './components/AddProductSheet';
-import { EditEntryModal } from './components/EditEntryModal';
-import { LocationQuickModal } from './components/LocationQuickModal';
-import { ToastContainer } from './components/ToastContainer';
+import { APP_CONFIG, getAppBranding } from './core/config/appConfig';
+import { firestoreDatabaseId, isDevDatabase } from './core/firebase/config';
+import { AppCoreProvider, useAppCore } from './core/store/useAppCore';
+import { rememberActiveAppUrl } from './core/utils/appUrl';
+import { ErrorBoundary } from './core/components/ErrorBoundary';
+import { ConnectivityBadge, OfflineBanner } from './core/components/ConnectivityBadge';
+import { LoginView } from './core/components/LoginView';
+import { ToastContainer } from './core/components/ToastContainer';
+import { UpdateAvailableBanner } from './core/components/UpdateAvailableBanner';
+import { type EnrichedEntry, type ShoppingList, type ViewTab } from './features/shopping/types/shopping';
+import { ShoppingProvider, useShoppingStore } from './features/shopping/store/useShoppingStore';
+import { ShoppingListView } from './features/shopping/components/ShoppingListView';
+import { FavoritesView } from './features/shopping/components/FavoritesView';
+import { SettingsView } from './features/shopping/components/SettingsView';
+import { AddProductSheet } from './features/shopping/components/AddProductSheet';
+import { EditEntryModal } from './features/shopping/components/EditEntryModal';
+import { LocationQuickModal } from './features/shopping/components/LocationQuickModal';
 
-const LAST_VIEW_STORAGE_KEY = 'appCompras_last_view_v1';
+const LAST_VIEW_STORAGE_KEY = `${APP_CONFIG.storagePrefix}last_view_v1`;
 
 type PersistedView =
   | { tab: 'todo' }
@@ -53,17 +57,8 @@ function saveLastView(view: PersistedView): void {
 }
 
 const AppShell: React.FC = () => {
-  const {
-    user,
-    authReady,
-    authBusy,
-    isLoadingData,
-    databaseRestoring,
-    retryConnection,
-    lists,
-    products,
-    entries,
-  } = useShoppingStore();
+  const { user, authReady, authBusy, databaseRestoring, retryConnection } = useAppCore();
+  const { isLoadingData, lists, products, entries } = useShoppingStore();
 
   const [initialView] = useState(() => loadLastView());
   const [activeTab, setActiveTab] = useState<ViewTab>(initialView.tab);
@@ -76,21 +71,13 @@ const AppShell: React.FC = () => {
   const [locationModalOpen, setLocationModalOpen] = useState(false);
   const [editingLocation, setEditingLocation] = useState<ShoppingList | null>(null);
 
+  const { displayName, documentTitle } = getAppBranding(isDevDatabase);
+
   // Sync browser tab title with environment/version and remember last active URL for offline display
   useEffect(() => {
-    document.title = isDevDatabase
-      ? `appCompras-dev v${APP_VERSION} — Lista de la compra`
-      : `appCompras v${APP_VERSION} — Lista de la compra`;
-    try {
-      if (window.location?.origin && /^https?:\/\//i.test(window.location.origin)) {
-        const cleanPath =
-          window.location.pathname === '/' ? '' : window.location.pathname.replace(/\/$/, '');
-        localStorage.setItem('appCompras_last_url_v1', `${window.location.origin}${cleanPath}`);
-      }
-    } catch {
-      // Ignore storage quota or private-mode errors
-    }
-  }, []);
+    document.title = documentTitle;
+    rememberActiveAppUrl();
+  }, [documentTitle]);
 
   // If the currently viewed location gets deleted (once auth & lists are loaded), fall back cleanly to Todo
   useEffect(() => {
@@ -185,10 +172,10 @@ const AppShell: React.FC = () => {
                 : 'text-slate-900'
             }`}
           >
-            {isDevDatabase ? 'appCompras-dev' : 'appCompras'}
+            {displayName}
           </span>
           <span className="text-[11px] font-semibold text-slate-400 tabular-nums">
-            v{APP_VERSION}
+            v{APP_CONFIG.version}
           </span>
         </div>
         <span className="text-xs text-slate-500">Cargando sesión...</span>
@@ -230,10 +217,10 @@ const AppShell: React.FC = () => {
                     : 'text-white'
                 }`}
               >
-                {isDevDatabase ? 'appCompras-dev' : 'appCompras'}
+                {displayName}
               </span>
               <span className="text-[11px] font-semibold text-slate-400 tabular-nums">
-                v{APP_VERSION}
+                v{APP_CONFIG.version}
               </span>
             </span>
           </button>
@@ -271,6 +258,9 @@ const AppShell: React.FC = () => {
           </div>
         </div>
       </header>
+
+      {/* Non-intrusive banner when a newer PWA version is ready to activate */}
+      <UpdateAvailableBanner />
 
       {/* Discrete Offline Banner when browser has no signal */}
       <OfflineBanner />
@@ -498,9 +488,11 @@ const AppShell: React.FC = () => {
 export default function App() {
   return (
     <ErrorBoundary>
-      <ShoppingProvider>
-        <AppShell />
-      </ShoppingProvider>
+      <AppCoreProvider>
+        <ShoppingProvider>
+          <AppShell />
+        </ShoppingProvider>
+      </AppCoreProvider>
     </ErrorBoundary>
   );
 }

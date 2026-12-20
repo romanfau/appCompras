@@ -37,5 +37,11 @@ jobs:
         with:
           node-version: 22
 
+      - name: Install dependencies
+        run: npm install --legacy-peer-deps --no-audit --no-fund
+
+      - name: Lint Firestore security rules
+        run: npm run lint:rules
+
       - name: Deploy Firestore security rules (dbcompras & dbcompras-dev)
         run: npx --yes firebase-tools deploy --only firestore:rules --project nodal-world-wmn89 --non-interactive

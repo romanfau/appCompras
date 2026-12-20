@@ -1,0 +1,116 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const ROOT = path.resolve(import.meta.dirname, '..');
+
+function readJson<T>(relPath: string): T {
+  return JSON.parse(fs.readFileSync(path.join(ROOT, relPath), 'utf8')) as T;
+}
+
+function listFilesRecursive(dir: string): string[] {
+  const results: string[] = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const fullPath = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      results.push(...listFilesRecursive(fullPath));
+    } else if (entry.isFile() && /\.(ts|tsx)$/.test(entry.name)) {
+      results.push(fullPath);
+    }
+  }
+  return results;
+}
+
+test('app.identity.json satisfies PWA manifest constraints and distinct dev/prod DB IDs', () => {
+  const identity = readJson<{
+    appName: string;
+    devAppName: string;
+    shortName: string;
+    devShortName: string;
+    storagePrefix: string;
+    collectionPrefix: string;
+    authorizedEmails: string[];
+    firebase: {
+      managedProjectId: string;
+      prodDatabaseId: string;
+      devDatabaseId: string;
+    };
+  }>('app.identity.json');
+
+  assert.ok(identity.shortName.length > 0 && identity.shortName.length <= 12, 'shortName must be <= 12 chars');
+  assert.ok(identity.devShortName.length > 0 && identity.devShortName.length <= 12, 'devShortName must be <= 12 chars');
+  assert.notEqual(
+    identity.firebase.prodDatabaseId,
+    identity.firebase.devDatabaseId,
+    'Production and development Firestore database IDs must differ'
+  );
+  assert.ok(identity.storagePrefix.length > 0);
+  assert.ok(identity.collectionPrefix.length > 0);
+});
+
+test('authorizedEmails in app.identity.json stays synchronized with firestore.rules', () => {
+  const identity = readJson<{ authorizedEmails: string[] }>('app.identity.json');
+  const rulesText = fs.readFileSync(path.join(ROOT, 'firestore.rules'), 'utf8');
+
+  const match = rulesText.match(/function\s+authorizedEmails\(\)\s*\{[\s\S]*?return\s*\[([\s\S]*?)\];/);
+  assert.ok(match, 'firestore.rules must define authorizedEmails() helper');
+
+  const rulesEmails = Array.from(match[1].matchAll(/'([^']+)'/g)).map((m) => m[1].toLowerCase());
+  const identityEmails = identity.authorizedEmails.map((e) => e.trim().toLowerCase());
+
+  assert.deepEqual(
+    [...rulesEmails].sort(),
+    [...identityEmails].sort(),
+    'authorizedEmails in app.identity.json and firestore.rules must stay strictly synchronized'
+  );
+});
+
+test('deprecated defaultSort is absent from firebase-blueprint.json and isValidSettings in firestore.rules', () => {
+  const blueprint = readJson<{
+    entities: { UserSettings: { required: string[]; properties: Record<string, unknown> } };
+  }>('firebase-blueprint.json');
+  assert.ok(!blueprint.entities.UserSettings.required.includes('defaultSort'));
+  assert.ok(!('defaultSort' in blueprint.entities.UserSettings.properties));
+
+  const rulesText = fs.readFileSync(path.join(ROOT, 'firestore.rules'), 'utf8');
+  const fnMatch = rulesText.match(/function\s+isValidSettings\([\s\S]*?\n\s*\}/);
+  assert.ok(fnMatch, 'isValidSettings helper must exist in firestore.rules');
+  assert.ok(
+    !fnMatch[0].includes('defaultSort'),
+    'isValidSettings must not allow or require deprecated defaultSort'
+  );
+});
+
+test('firebase-applet-config.json defaults safely to the development database', () => {
+  const identity = readJson<{ firebase: { devDatabaseId: string; prodDatabaseId: string } }>(
+    'app.identity.json'
+  );
+  const appletConfig = readJson<{ firestoreDatabaseId: string }>('firebase-applet-config.json');
+
+  assert.equal(
+    appletConfig.firestoreDatabaseId,
+    identity.firebase.devDatabaseId,
+    'Committed firebase-applet-config.json must target the development database, never production'
+  );
+  assert.notEqual(appletConfig.firestoreDatabaseId, identity.firebase.prodDatabaseId);
+});
+
+test('src/core/ has zero imports from src/features/ (strict template layering)', () => {
+  const coreFiles = listFilesRecursive(path.join(ROOT, 'src/core'));
+  assert.ok(coreFiles.length > 0, 'src/core should contain core template modules');
+
+  const violations: string[] = [];
+  for (const file of coreFiles) {
+    const content = fs.readFileSync(file, 'utf8');
+    if (/from\s+['"][^'"]*features\//.test(content)) {
+      violations.push(path.relative(ROOT, file));
+    }
+  }
+
+  assert.deepEqual(
+    violations,
+    [],
+    `Files under src/core/ must not import from src/features/: ${violations.join(', ')}`
+  );
+});

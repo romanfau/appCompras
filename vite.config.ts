@@ -5,6 +5,31 @@ import path from 'path';
 import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
+interface AppIdentityFile {
+  appName: string;
+  devAppName: string;
+  shortName: string;
+  devShortName: string;
+  titleSubtitle: string;
+  description: string;
+  manifestDescription: string;
+  lang: string;
+  theme: {
+    themeColor: string;
+    backgroundColor: string;
+    accentColor: string;
+  };
+}
+
+function loadAppIdentity(): AppIdentityFile {
+  const raw = fs.readFileSync(path.resolve(__dirname, 'app.identity.json'), 'utf8');
+  return JSON.parse(raw) as AppIdentityFile;
+}
+
+function escapeHtmlAttr(value: string): string {
+  return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
 function resolveBasePath(): string {
   if (process.env.VITE_BASE_PATH) {
     const raw = process.env.VITE_BASE_PATH.trim();
@@ -19,16 +44,18 @@ function resolveAppVersion(): string {
   try {
     const pkgRaw = fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf8');
     const pkg = JSON.parse(pkgRaw) as { version?: string };
-    return pkg.version && pkg.version !== '0.0.0' ? pkg.version : '1.0.25';
+    return pkg.version && pkg.version !== '0.0.0' ? pkg.version : '1.0.30';
   } catch {
-    return '1.0.25';
+    return '1.0.30';
   }
 }
 
 export default defineConfig(({command}) => {
   const base = resolveBasePath();
   const appVersion = resolveAppVersion();
+  const identity = loadAppIdentity();
   const isDevServe = command === 'serve';
+  const fullTitle = `${identity.appName} — ${identity.titleSubtitle}`;
 
   return {
     base,
@@ -38,23 +65,53 @@ export default defineConfig(({command}) => {
     plugins: [
       react(),
       tailwindcss(),
+      // Keep index.html title, meta description, OpenGraph, and theme colors
+      // synchronized automatically from app.identity.json.
+      {
+        name: 'sync-html-identity',
+        transformIndexHtml(html: string): string {
+          return html
+            .replace(/<html lang="[^"]*">/i, `<html lang="${escapeHtmlAttr(identity.lang)}">`)
+            .replace(/<title>[^<]*<\/title>/i, `<title>${escapeHtmlAttr(fullTitle)}</title>`)
+            .replace(
+              /<meta name="description" content="[^"]*"\s*\/>/i,
+              `<meta name="description" content="${escapeHtmlAttr(identity.description)}" />`
+            )
+            .replace(
+              /<meta property="og:title" content="[^"]*"\s*\/>/i,
+              `<meta property="og:title" content="${escapeHtmlAttr(fullTitle)}" />`
+            )
+            .replace(
+              /<meta property="og:description" content="[^"]*"\s*\/>/i,
+              `<meta property="og:description" content="${escapeHtmlAttr(identity.description)}" />`
+            )
+            .replace(
+              /<meta name="theme-color" content="[^"]*"\s*\/>/i,
+              `<meta name="theme-color" content="${escapeHtmlAttr(identity.theme.themeColor)}" />`
+            )
+            .replace(
+              /<meta name="apple-mobile-web-app-title" content="[^"]*"\s*\/>/i,
+              `<meta name="apple-mobile-web-app-title" content="${escapeHtmlAttr(identity.shortName)}" />`
+            );
+        },
+      },
       VitePWA({
-        registerType: 'autoUpdate',
+        registerType: 'prompt',
         includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         manifest: {
           id: base,
           name: isDevServe
-            ? `appCompras-dev v${appVersion} — Lista de la compra`
-            : `appCompras v${appVersion} — Lista de la compra`,
-          short_name: isDevServe ? 'appCompras-dev' : 'appCompras',
-          description: 'Listas de la compra por ubicaciones con favoritos, historial inteligente y soporte offline.',
-          theme_color: '#0f172a',
-          background_color: '#f8fafc',
+            ? `${identity.devAppName} v${appVersion} — ${identity.titleSubtitle}`
+            : `${identity.appName} v${appVersion} — ${identity.titleSubtitle}`,
+          short_name: isDevServe ? identity.devShortName : identity.shortName,
+          description: identity.manifestDescription,
+          theme_color: identity.theme.themeColor,
+          background_color: identity.theme.backgroundColor,
           display: 'standalone',
           orientation: 'portrait-primary',
           start_url: base,
           scope: base,
-          lang: 'es',
+          lang: identity.lang,
           icons: [
             {
               src: 'pwa-192x192.png',
