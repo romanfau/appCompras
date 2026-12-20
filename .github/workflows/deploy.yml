@@ -9,6 +9,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write
 
 concurrency:
   group: firebase-production-deploy
@@ -19,19 +20,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
-      - name: Verify Firebase secret is configured
-        env:
-          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-        run: |
-          if [ -z "$FIREBASE_SA" ]; then
-            echo "::error::Falta el secreto FIREBASE_SERVICE_ACCOUNT en GitHub (Settings -> Secrets and variables -> Actions)."
-            exit 1
-          fi
+      - name: Authenticate to Google Cloud (Workload Identity Federation)
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: projects/614670156729/locations/global/workloadIdentityPools/github-actions-pool/providers/github-actions-provider
+          service_account: github-firebase-deploy@nodal-world-wmn89.iam.gserviceaccount.com
+          create_credentials_file: true
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 22
 
@@ -44,21 +43,5 @@ jobs:
           VITE_FIRESTORE_DATABASE_ID: 'dbcompras'
         run: npm run build
 
-      - name: Deploy Firestore security rules (dbcompras & dbcompras-dev)
-        env:
-          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-        run: |
-          SA_FILE="$RUNNER_TEMP/firebase-sa.json"
-          trap 'rm -f "$SA_FILE"' EXIT
-          printf '%s' "$FIREBASE_SA" > "$SA_FILE"
-          chmod 600 "$SA_FILE"
-          export GOOGLE_APPLICATION_CREDENTIALS="$SA_FILE"
-          npx --yes firebase-tools deploy --only firestore:rules --project nodal-world-wmn89 --non-interactive
-
-      - name: Deploy to Firebase Hosting
-        uses: FirebaseExtended/action-hosting-deploy@v0
-        with:
-          repoToken: ${{ secrets.GITHUB_TOKEN }}
-          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          channelId: live
-          projectId: nodal-world-wmn89
+      - name: Deploy Firestore rules (dbcompras & dbcompras-dev) and Hosting (appcompras.web.app)
+        run: npx --yes firebase-tools deploy --only firestore:rules,hosting --project nodal-world-wmn89 --non-interactive

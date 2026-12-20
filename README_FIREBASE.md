@@ -34,16 +34,9 @@ El repositorio incluye `firebase.json`, `.firebaserc` y los workflows en `.githu
 - Desplegar exactamente las mismas reglas (`firestore.rules`) en **`dbcompras`** (producción) y **`dbcompras-dev`** (desarrollo) en cada despliegue (`deploy.yml` al hacer `push` a `main`/`master`, y `sync-firestore-rules.yml` en ramas `dev`/`develop` o ejecución manual).
 - Compilar la app apuntando a **`dbcompras`** y publicarla en **Firebase Hosting** (`nodal-world-wmn89`).
 
-### Pasos únicos de configuración
-1. **Activar Firebase Hosting**: abre [Firebase Console — Hosting](https://console.firebase.google.com/project/nodal-world-wmn89/hosting) y pulsa **Comenzar** (si aún no está habilitado).
-2. **Obtener la clave de cuenta de servicio (JSON)**:
-   - Ve a [Firebase Console — Cuentas de servicio](https://console.firebase.google.com/project/nodal-world-wmn89/settings/serviceaccounts/adminsdk).
-   - Pulsa **Generar nueva clave privada** y descarga el archivo `.json`.
-   - *(Alternativa de privilegio mínimo)*: en Google Cloud IAM crea una cuenta de servicio con los roles **Administrador de Firebase Hosting** (`roles/firebasehosting.admin`) y **Administrador de reglas de Firebase** (`roles/firebaserules.admin`) y descarga su clave JSON.
-3. **Añadir el secreto en GitHub**:
-   - En tu repositorio de GitHub, ve a **Settings → Secrets and variables → Actions → New repository secret**.
-   - **Name**: `FIREBASE_SERVICE_ACCOUNT`
-   - **Secret**: pega el contenido completo del archivo `.json` descargado y guarda.
-4. **Desplegar**: haz `push` a `main` (o pulsa **Run workflow** en la pestaña **Actions**).
-5. Tu aplicación quedará publicada en `https://nodal-world-wmn89.web.app` (y `https://nodal-world-wmn89.firebaseapp.com`), dominios ya autorizados por defecto en Firebase Authentication.
+### Configuración única sin clave JSON (Workload Identity Federation)
+Google Cloud bloquea la descarga de claves JSON estáticas en proyectos nuevos. El workflow utiliza autenticación OIDC temporal (**Workload Identity Federation**) vinculada exclusivamente al repositorio `romanfau/appCompras`, sin secretos en GitHub:
+1. Abre **Google Cloud Shell** en el proyecto `nodal-world-wmn89` y crea la cuenta de servicio `github-firebase-deploy` junto con el Pool (`github-actions-pool`) y el Proveedor OIDC (`github-actions-provider`) restringidos a `romanfau/appCompras`.
+2. Concede a `github-firebase-deploy@nodal-world-wmn89.iam.gserviceaccount.com` los roles `roles/firebasehosting.admin`, `roles/firebaserules.admin`, `roles/firebase.viewer`, `roles/datastore.viewer` y `roles/serviceusage.serviceUsageConsumer`.
+3. Haz `push` a `main` (o pulsa **Run workflow** en la pestaña **Actions**): la app quedará publicada en `https://appcompras.web.app` junto con las reglas de `dbcompras` y `dbcompras-dev`.
 
