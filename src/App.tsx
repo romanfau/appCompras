@@ -3,11 +3,12 @@ import {
   CheckSquare,
   ListChecks,
   Plus,
+  RefreshCw,
   Settings,
   Star,
 } from 'lucide-react';
 import { APP_VERSION, type EnrichedEntry, type ShoppingList, type ViewTab } from './types/shopping';
-import { isDevDatabase } from './firebase/config';
+import { firestoreDatabaseId, isDevDatabase } from './firebase/config';
 import { ShoppingProvider, useShoppingStore } from './store/useShoppingStore';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ConnectivityBadge, OfflineBanner } from './components/ConnectivityBadge';
@@ -58,6 +59,8 @@ const AppShell: React.FC = () => {
     authReady,
     authBusy,
     isLoadingData,
+    databaseRestoring,
+    retryConnection,
     lists,
     products,
     entries,
@@ -74,10 +77,10 @@ const AppShell: React.FC = () => {
   const [locationModalOpen, setLocationModalOpen] = useState(false);
   const [editingLocation, setEditingLocation] = useState<ShoppingList | null>(null);
 
-  // Sync browser tab title with environment (appCompras_dev in dev/test, versioned title in prod)
+  // Sync browser tab title with environment and version
   useEffect(() => {
     document.title = isDevDatabase
-      ? 'appCompras_dev — Listas de la compra'
+      ? `appCompras-dev v${APP_VERSION} — Listas de la compra`
       : `appCompras v${APP_VERSION} — Listas de la compra`;
   }, []);
 
@@ -177,13 +180,11 @@ const AppShell: React.FC = () => {
         </div>
         <div className="flex items-baseline gap-1.5">
           <span className="font-display text-lg font-extrabold tracking-tight text-zinc-900">
-            {isDevDatabase ? 'appCompras_dev' : 'appCompras'}
+            {isDevDatabase ? 'appCompras-dev' : 'appCompras'}
           </span>
-          {!isDevDatabase && (
-            <span className="text-[11px] font-semibold text-zinc-400 tabular-nums">
-              v{APP_VERSION}
-            </span>
-          )}
+          <span className="text-[11px] font-semibold text-zinc-400 tabular-nums">
+            v{APP_VERSION}
+          </span>
         </div>
         <span className="text-xs text-zinc-500">Cargando sesión...</span>
       </div>
@@ -317,13 +318,11 @@ const AppShell: React.FC = () => {
             </div>
             <span className="flex items-baseline gap-1.5">
               <span className="font-display text-lg font-extrabold tracking-tight text-zinc-900">
-                {isDevDatabase ? 'appCompras_dev' : 'appCompras'}
+                {isDevDatabase ? 'appCompras-dev' : 'appCompras'}
               </span>
-              {!isDevDatabase && (
-                <span className="text-[11px] font-semibold text-zinc-400 tabular-nums">
-                  v{APP_VERSION}
-                </span>
-              )}
+              <span className="text-[11px] font-semibold text-zinc-400 tabular-nums">
+                v{APP_VERSION}
+              </span>
             </span>
           </button>
 
@@ -383,6 +382,28 @@ const AppShell: React.FC = () => {
 
       {/* Discrete Offline Banner when browser has no signal */}
       <OfflineBanner />
+
+      {/* Transient Firebase restore notice (auto-retries every few seconds) */}
+      {databaseRestoring && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="bg-amber-50 border-b border-amber-200/90 px-4 py-2.5 text-xs text-amber-900 flex flex-wrap items-center justify-center gap-2.5"
+        >
+          <RefreshCw className="w-3.5 h-3.5 shrink-0 text-amber-700 animate-spin" />
+          <span>
+            La base de datos <strong className="font-mono">{firestoreDatabaseId}</strong> está
+            completando una restauración en Firebase. Reintentando conexión automáticamente...
+          </span>
+          <button
+            type="button"
+            onClick={retryConnection}
+            className="rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100 transition-colors"
+          >
+            Reintentar ahora
+          </button>
+        </div>
+      )}
 
       {/* Mobile / Tablet Top Menu Bar (below header, scrollable in normal flow to respect 15% sticky cap) */}
       <nav

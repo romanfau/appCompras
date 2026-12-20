@@ -19,19 +19,25 @@ import {
   where,
   writeBatch,
   type DocumentData,
+  type DocumentSnapshot,
+  type QuerySnapshot,
 } from 'firebase/firestore';
 import {
   auth,
   AUTHORIZED_EMAILS,
   COLLECTIONS,
   db,
+  DEV_FIRESTORE_DATABASE_ID,
   firestoreDatabaseId,
   googleProvider,
   handleFirestoreError,
+  isDevDatabase,
   isEmailAuthorized,
   isFirebaseConfigured,
+  isTransientFirestoreUnavailable,
   migrationSourceDbs,
   OperationType,
+  PROD_FIRESTORE_DATABASE_ID,
 } from '../firebase/config';
 import {
   APP_VERSION,
@@ -117,6 +123,8 @@ interface ShoppingContextValue {
   hasPendingWrites: boolean;
   isFromCache: boolean;
   isLoadingData: boolean;
+  databaseRestoring: boolean;
+  retryConnection: () => void;
   signInWithGoogle: () => Promise<void>;
   signOut: () => Promise<void>;
   clearAuthError: () => void;
@@ -178,12 +186,24 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     entries: false,
     settings: false,
   });
+  const [serverSyncedFlags, setServerSyncedFlags] = useState({
+    lists: false,
+    products: false,
+    entries: false,
+    settings: false,
+  });
   const [hasPendingWrites, setHasPendingWrites] = useState(false);
   const [isFromCache, setIsFromCache] = useState(false);
   const [isMigratingLegacy, setIsMigratingLegacy] = useState(false);
+  const [databaseRestoring, setDatabaseRestoring] = useState(false);
+  const [listenerEpoch, setListenerEpoch] = useState(0);
 
   const seedingRef = useRef<boolean>(false);
   const migrationRunningRef = useRef<boolean>(false);
+
+  const retryConnection = useCallback(() => {
+    setListenerEpoch((prev) => prev + 1);
+  }, []);
 
   // Toasts
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
@@ -238,6 +258,7 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setCloudEntries([]);
         setCloudSettings({ defaultSort: 'updatedAt', seededDefaults: false });
         setCloudLoadedFlags({ lists: false, products: false, entries: false, settings: false });
+        setServerSyncedFlags({ lists: false, products: false, entries: false, settings: false });
         setHasPendingWrites(false);
         setIsFromCache(false);
         seedingRef.current = false;
@@ -281,10 +302,32 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       );
     };
 
+    let retryTimer: number | null = null;
+    const scheduleTransientRetry = () => {
+      setDatabaseRestoring(true);
+      if (retryTimer === null) {
+        retryTimer = window.setTimeout(() => {
+          retryTimer = null;
+          setListenerEpoch((prev) => prev + 1);
+        }, 6000);
+      }
+    };
+
+    const handleListenerError = (error: unknown, op: OperationType, path: string) => {
+      if (isTransientFirestoreUnavailable(error)) {
+        scheduleTransientRetry();
+        return;
+      }
+      handleFirestoreError(error, op, path);
+    };
+
+    setServerSyncedFlags({ lists: false, products: false, entries: false, settings: false });
+
     const unsubLists = onSnapshot(
       listsQuery,
       { includeMetadataChanges: true },
       (snapshot) => {
+        setDatabaseRestoring(false);
         pendingFlags.lists = snapshot.metadata.hasPendingWrites;
         cacheFlags.lists = snapshot.metadata.fromCache;
         syncMeta();
@@ -303,9 +346,12 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         items.sort((a, b) => a.order - b.order || a.createdAt - b.createdAt);
         setCloudLists(items);
         setCloudLoadedFlags((prev) => ({ ...prev, lists: true }));
+        if (!snapshot.metadata.fromCache) {
+          setServerSyncedFlags((prev) => (prev.lists ? prev : { ...prev, lists: true }));
+        }
       },
       (error) => {
-        handleFirestoreError(error, OperationType.LIST, COLLECTIONS.LISTS);
+        handleListenerError(error, OperationType.LIST, COLLECTIONS.LISTS);
       }
     );
 
@@ -313,6 +359,7 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       productsQuery,
       { includeMetadataChanges: true },
       (snapshot) => {
+        setDatabaseRestoring(false);
         pendingFlags.products = snapshot.metadata.hasPendingWrites;
         cacheFlags.products = snapshot.metadata.fromCache;
         syncMeta();
@@ -331,9 +378,12 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         });
         setCloudProducts(items);
         setCloudLoadedFlags((prev) => ({ ...prev, products: true }));
+        if (!snapshot.metadata.fromCache) {
+          setServerSyncedFlags((prev) => (prev.products ? prev : { ...prev, products: true }));
+        }
       },
       (error) => {
-        handleFirestoreError(error, OperationType.LIST, COLLECTIONS.PRODUCTS);
+        handleListenerError(error, OperationType.LIST, COLLECTIONS.PRODUCTS);
       }
     );
 
@@ -341,6 +391,7 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       entriesQuery,
       { includeMetadataChanges: true },
       (snapshot) => {
+        setDatabaseRestoring(false);
         pendingFlags.entries = snapshot.metadata.hasPendingWrites;
         cacheFlags.entries = snapshot.metadata.fromCache;
         syncMeta();
@@ -358,9 +409,12 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         });
         setCloudEntries(items);
         setCloudLoadedFlags((prev) => ({ ...prev, entries: true }));
+        if (!snapshot.metadata.fromCache) {
+          setServerSyncedFlags((prev) => (prev.entries ? prev : { ...prev, entries: true }));
+        }
       },
       (error) => {
-        handleFirestoreError(error, OperationType.LIST, COLLECTIONS.ENTRIES);
+        handleListenerError(error, OperationType.LIST, COLLECTIONS.ENTRIES);
       }
     );
 
@@ -368,6 +422,7 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       settingsRef,
       { includeMetadataChanges: true },
       (snapshot) => {
+        setDatabaseRestoring(false);
         pendingFlags.settings = snapshot.metadata.hasPendingWrites;
         cacheFlags.settings = snapshot.metadata.fromCache;
         syncMeta();
@@ -384,23 +439,33 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           });
         }
         setCloudLoadedFlags((prev) => ({ ...prev, settings: true }));
+        if (!snapshot.metadata.fromCache) {
+          setServerSyncedFlags((prev) => (prev.settings ? prev : { ...prev, settings: true }));
+        }
       },
       (error) => {
-        handleFirestoreError(error, OperationType.GET, `${COLLECTIONS.SETTINGS}/${uid}`);
+        handleListenerError(error, OperationType.GET, `${COLLECTIONS.SETTINGS}/${uid}`);
       }
     );
 
     return () => {
+      if (retryTimer !== null) {
+        window.clearTimeout(retryTimer);
+      }
       unsubLists();
       unsubProducts();
       unsubEntries();
       unsubSettings();
     };
-  }, [user]);
+  }, [user, listenerEpoch]);
 
-  // Copy user data from source database (appcompras/legacy -> dev-appcompras, or legacy -> appcompras)
+  // Copy user data from source database (dbcompras -> dbcompras-dev, or previous -> active)
   const runLegacyMigration = useCallback(
-    async (options?: { silentIfEmpty?: boolean }): Promise<{ ok: boolean; migrated: number; message: string }> => {
+    async (options?: {
+      silentIfEmpty?: boolean;
+      replaceTarget?: boolean;
+      prodOnly?: boolean;
+    }): Promise<{ ok: boolean; migrated: number; message: string }> => {
       if (!user || !db || migrationSourceDbs.length === 0) {
         return { ok: false, migrated: 0, message: 'No hay base de datos origen configurada.' };
       }
@@ -413,49 +478,184 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         return { ok: false, migrated: 0, message: 'Copia de datos ya en curso.' };
       }
 
+      const shouldReplaceTarget = Boolean(
+        options?.replaceTarget &&
+          isDevDatabase &&
+          firestoreDatabaseId === DEV_FIRESTORE_DATABASE_ID
+      );
+
+      const sourcesToInspect = options?.prodOnly
+        ? migrationSourceDbs.filter((s) => s.id === PROD_FIRESTORE_DATABASE_ID)
+        : migrationSourceDbs;
+
+      if (sourcesToInspect.length === 0) {
+        const msg = `No está configurada la base de origen (${PROD_FIRESTORE_DATABASE_ID}).`;
+        if (!options?.silentIfEmpty) pushToast({ message: msg, tone: 'warning' });
+        return { ok: false, migrated: 0, message: msg };
+      }
+
       migrationRunningRef.current = true;
       setIsMigratingLegacy(true);
       const uid = user.uid;
-      const migrationMarkerKey = `appCompras_migrated_to_${firestoreDatabaseId}_${uid}`;
+      const migrationMarkerKey = `appCompras_migrated_v2_${firestoreDatabaseId}_${uid}`;
+      const defaultNames = new Set(DEFAULT_LOCATIONS.map((d) => normalizeProductName(d.name)));
+
+      interface SourceInspection {
+        id: string;
+        priority: number;
+        ok: boolean;
+        transientError: boolean;
+        listsSnap: QuerySnapshot<DocumentData> | null;
+        productsSnap: QuerySnapshot<DocumentData> | null;
+        entriesSnap: QuerySnapshot<DocumentData> | null;
+        settingsSnap: DocumentSnapshot<DocumentData> | null;
+        listsCount: number;
+        productsCount: number;
+        entriesCount: number;
+        hasCustomLists: boolean;
+      }
+
+      const withTimeout = <T,>(promise: Promise<T>, ms: number): Promise<T> =>
+        Promise.race([
+          promise,
+          new Promise<never>((_, reject) =>
+            window.setTimeout(() => reject(new Error('timeout')), ms)
+          ),
+        ]);
 
       try {
-        let chosenSourceId = '';
-        let legacyListsSnap: Awaited<ReturnType<typeof getDocs>> | null = null;
-        let legacyProductsSnap: Awaited<ReturnType<typeof getDocs>> | null = null;
-        let legacyEntriesSnap: Awaited<ReturnType<typeof getDocs>> | null = null;
-        let legacySettingsSnap: Awaited<ReturnType<typeof getDoc>> | null = null;
+        // Inspect candidate source database(s) in parallel BEFORE modifying anything in target
+        const inspections: SourceInspection[] = await Promise.all(
+          sourcesToInspect.map(async (source, priority): Promise<SourceInspection> => {
+            try {
+              const [lSnap, pSnap, eSnap, sSnap] = await withTimeout(
+                Promise.all([
+                  getDocs(query(collection(source.db, COLLECTIONS.LISTS), where('ownerId', '==', uid))),
+                  getDocs(query(collection(source.db, COLLECTIONS.PRODUCTS), where('ownerId', '==', uid))),
+                  getDocs(query(collection(source.db, COLLECTIONS.ENTRIES), where('ownerId', '==', uid))),
+                  getDoc(doc(source.db, COLLECTIONS.SETTINGS, uid)).catch(() => null),
+                ]),
+                12000
+              );
 
-        for (const source of migrationSourceDbs) {
-          try {
-            const [lSnap, pSnap, eSnap, sSnap] = await Promise.all([
-              getDocs(query(collection(source.db, COLLECTIONS.LISTS), where('ownerId', '==', uid))),
-              getDocs(query(collection(source.db, COLLECTIONS.PRODUCTS), where('ownerId', '==', uid))),
-              getDocs(query(collection(source.db, COLLECTIONS.ENTRIES), where('ownerId', '==', uid))),
-              getDoc(doc(source.db, COLLECTIONS.SETTINGS, uid)),
-            ]);
-            if (lSnap.size + pSnap.size + eSnap.size > 0) {
-              chosenSourceId = source.id;
-              legacyListsSnap = lSnap;
-              legacyProductsSnap = pSnap;
-              legacyEntriesSnap = eSnap;
-              legacySettingsSnap = sSnap;
-              break;
+              const hasCustomLists = lSnap.docs.some((d) => {
+                const name = normalizeProductName(String((d.data() as DocumentData).name ?? ''));
+                return Boolean(name) && !defaultNames.has(name);
+              });
+
+              return {
+                id: source.id,
+                priority,
+                ok: true,
+                transientError: false,
+                listsSnap: lSnap,
+                productsSnap: pSnap,
+                entriesSnap: eSnap,
+                settingsSnap: sSnap,
+                listsCount: lSnap.size,
+                productsCount: pSnap.size,
+                entriesCount: eSnap.size,
+                hasCustomLists,
+              };
+            } catch (err) {
+              return {
+                id: source.id,
+                priority,
+                ok: false,
+                transientError: isTransientFirestoreUnavailable(err),
+                listsSnap: null,
+                productsSnap: null,
+                entriesSnap: null,
+                settingsSnap: null,
+                listsCount: 0,
+                productsCount: 0,
+                entriesCount: 0,
+                hasCustomLists: false,
+              };
             }
-          } catch (sourceErr) {
-            console.warn(`Unable to read source DB ${source.id}:`, sourceErr);
+          })
+        );
+
+        let chosen: SourceInspection | null = null;
+
+        if (options?.prodOnly) {
+          const prodInspection = inspections[0];
+          if (!prodInspection || !prodInspection.ok) {
+            const msg = prodInspection?.transientError
+              ? `La base de producción (${PROD_FIRESTORE_DATABASE_ID}) no responde en este momento. No se han borrado los datos de desarrollo.`
+              : `No se pudo leer la base de producción (${PROD_FIRESTORE_DATABASE_ID}). No se han modificado los datos de desarrollo.`;
+            if (!options?.silentIfEmpty) {
+              pushToast({ message: msg, tone: 'warning' }, 6000);
+            }
+            return { ok: false, migrated: 0, message: msg };
           }
+          if (
+            prodInspection.listsCount + prodInspection.productsCount + prodInspection.entriesCount ===
+            0
+          ) {
+            const msg = `La base de producción (${PROD_FIRESTORE_DATABASE_ID}) está vacía; no se han borrado los datos de desarrollo.`;
+            if (!options?.silentIfEmpty) {
+              pushToast({ message: msg, tone: 'neutral' }, 6000);
+            }
+            return { ok: true, migrated: 0, message: msg };
+          }
+          chosen = prodInspection;
+        } else {
+          // Selection priority for automatic first-run import:
+          // 1. In dev (dbcompras-dev), if live production (dbcompras) already has real products/entries, prefer it.
+          // 2. Otherwise pick the source with the most real products + pending entries.
+          // 3. Fallback: pick a source with custom user lists (not just auto-seeded SanAgus/Sejas).
+          const liveProdWithData = isDevDatabase
+            ? inspections.find(
+                (s) =>
+                  s.ok &&
+                  s.id === PROD_FIRESTORE_DATABASE_ID &&
+                  (s.productsCount > 0 || s.entriesCount > 0)
+              )
+            : undefined;
+
+          const sourcesWithProductsOrEntries = inspections
+            .filter((s) => s.ok && (s.productsCount > 0 || s.entriesCount > 0))
+            .sort(
+              (a, b) =>
+                b.productsCount + b.entriesCount - (a.productsCount + a.entriesCount) ||
+                b.listsCount - a.listsCount ||
+                a.priority - b.priority
+            );
+
+          const sourcesWithCustomLists = inspections
+            .filter((s) => s.ok && s.hasCustomLists)
+            .sort((a, b) => b.listsCount - a.listsCount || a.priority - b.priority);
+
+          chosen =
+            liveProdWithData ?? sourcesWithProductsOrEntries[0] ?? sourcesWithCustomLists[0] ?? null;
         }
 
-        if (!legacyListsSnap || !legacyProductsSnap || !legacyEntriesSnap || !legacySettingsSnap) {
-          try {
-            window.localStorage.setItem(migrationMarkerKey, '1');
-          } catch {
-            // ignore storage quota errors
+        if (!chosen || !chosen.listsSnap || !chosen.productsSnap || !chosen.entriesSnap) {
+          const allSourcesCheckedCleanly = inspections.every((s) => s.ok);
+          const anyTransient = inspections.some((s) => s.transientError);
+          if (allSourcesCheckedCleanly) {
+            try {
+              window.localStorage.setItem(migrationMarkerKey, '1');
+            } catch {
+              // ignore storage quota errors
+            }
           }
-          const msg = 'No se encontraron datos en la base de datos de origen.';
-          if (!options?.silentIfEmpty) pushToast({ message: msg, tone: 'neutral' });
-          return { ok: true, migrated: 0, message: msg };
+          const checkedNames = inspections.map((s) => s.id).join(', ');
+          const msg = anyTransient
+            ? 'Alguna base de datos anterior todavía se está restaurando o no respondió. Vuelve a intentarlo en un momento.'
+            : `No se encontraron productos ni listas con datos en las bases anteriores (${checkedNames}).`;
+          if (!options?.silentIfEmpty) {
+            pushToast({ message: msg, tone: anyTransient ? 'warning' : 'neutral' }, 6000);
+          }
+          return { ok: !anyTransient, migrated: 0, message: msg };
         }
+
+        const chosenSourceId = chosen.id;
+        const legacyListsSnap = chosen.listsSnap;
+        const legacyProductsSnap = chosen.productsSnap;
+        const legacyEntriesSnap = chosen.entriesSnap;
+        const legacySettingsSnap = chosen.settingsSnap;
 
         const [
           targetListsSnap,
@@ -469,31 +669,64 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           getDoc(doc(db, COLLECTIONS.SETTINGS, uid)),
         ]);
 
+        const commitChunked = async (
+          writers: Array<(batch: ReturnType<typeof writeBatch>) => void>
+        ) => {
+          const CHUNK = 350;
+          for (let i = 0; i < writers.length; i += CHUNK) {
+            const batch = writeBatch(db!);
+            writers.slice(i, i + CHUNK).forEach((fn) => fn(batch));
+            await batch.commit();
+          }
+        };
+
         const safeIdPattern = /^[a-zA-Z0-9_-]{1,128}$/;
 
-        // Index existing target documents in appcompras to avoid duplicates
+        // Index existing target documents (or wipe dev database cleanly first when replacing dev from prod)
         const existingListIds = new Set<string>();
         const existingListIdByNorm = new Map<string, string>();
-        targetListsSnap.forEach((d) => {
-          const data = d.data() as DocumentData;
-          existingListIds.add(d.id);
-          const norm = normalizeProductName(String(data.name ?? ''));
-          if (norm) existingListIdByNorm.set(norm, d.id);
-        });
-
         const existingProdIds = new Set<string>();
         const existingProdIdByNorm = new Map<string, string>();
-        targetProductsSnap.forEach((d) => {
-          const data = d.data() as DocumentData;
-          existingProdIds.add(d.id);
-          const norm = String(data.normalizedName ?? normalizeProductName(String(data.name ?? '')));
-          if (norm) existingProdIdByNorm.set(norm, d.id);
-        });
-
         const existingEntryIds = new Set<string>();
-        targetEntriesSnap.forEach((d) => {
-          existingEntryIds.add(d.id);
-        });
+
+        if (shouldReplaceTarget) {
+          // Stage 0a: Delete all active entries in dbcompras-dev
+          const deleteEntriesWriters: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
+          targetEntriesSnap.forEach((d) => {
+            deleteEntriesWriters.push((batch) => batch.delete(doc(db!, COLLECTIONS.ENTRIES, d.id)));
+          });
+          await commitChunked(deleteEntriesWriters);
+
+          // Stage 0b: Delete all products and lists in dbcompras-dev
+          const deleteCatalogWriters: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
+          targetProductsSnap.forEach((d) => {
+            deleteCatalogWriters.push((batch) => batch.delete(doc(db!, COLLECTIONS.PRODUCTS, d.id)));
+          });
+          targetListsSnap.forEach((d) => {
+            deleteCatalogWriters.push((batch) => batch.delete(doc(db!, COLLECTIONS.LISTS, d.id)));
+          });
+          await commitChunked(deleteCatalogWriters);
+        } else {
+          targetListsSnap.forEach((d) => {
+            const data = d.data() as DocumentData;
+            existingListIds.add(d.id);
+            const norm = normalizeProductName(String(data.name ?? ''));
+            if (norm) existingListIdByNorm.set(norm, d.id);
+          });
+
+          targetProductsSnap.forEach((d) => {
+            const data = d.data() as DocumentData;
+            existingProdIds.add(d.id);
+            const norm = String(
+              data.normalizedName ?? normalizeProductName(String(data.name ?? ''))
+            );
+            if (norm) existingProdIdByNorm.set(norm, d.id);
+          });
+
+          targetEntriesSnap.forEach((d) => {
+            existingEntryIds.add(d.id);
+          });
+        }
 
         const listIdMap = new Map<string, string>();
         const stage1Writers: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
@@ -546,7 +779,8 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
         const productIdMap = new Map<string, string>();
         let migratedProductsCount = 0;
-        const safeMaxCheckedMs = Date.now() - 2000;
+        // 60s safety margin so minor client clock skew never fails `lastCheckedAt <= request.time`
+        const safeMaxCheckedMs = Date.now() - 60_000;
 
         legacyProductsSnap.forEach((d) => {
           const data = d.data() as DocumentData;
@@ -634,23 +868,12 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           }
         });
 
-        const commitChunked = async (
-          writers: Array<(batch: ReturnType<typeof writeBatch>) => void>
-        ) => {
-          const CHUNK = 350;
-          for (let i = 0; i < writers.length; i += CHUNK) {
-            const batch = writeBatch(db!);
-            writers.slice(i, i + CHUNK).forEach((fn) => fn(batch));
-            await batch.commit();
-          }
-        };
-
         // Stage 1: Lists & Products must commit to server before Entries (rules check existsAfter)
         await commitChunked(stage1Writers);
         // Stage 2: Active pending entries
         await commitChunked(stage2Writers);
         // Stage 3: User settings
-        const legacySettingsData = legacySettingsSnap.exists()
+        const legacySettingsData = legacySettingsSnap?.exists()
           ? (legacySettingsSnap.data() as DocumentData | undefined)
           : undefined;
         const legacySort: SortMode =
@@ -679,15 +902,24 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         }
 
         const totalMigrated = migratedListsCount + migratedProductsCount + migratedEntriesCount;
-        const summary = `Datos copiados desde ${chosenSourceId} a ${firestoreDatabaseId}: ${migratedListsCount} ubicaciones, ${migratedProductsCount} productos y ${migratedEntriesCount} pendientes.`;
+        const summary = shouldReplaceTarget
+          ? `Base ${firestoreDatabaseId} limpiada y copiada desde ${chosenSourceId}: ${migratedListsCount} ubicaciones, ${migratedProductsCount} productos y ${migratedEntriesCount} pendientes.`
+          : `Datos copiados desde ${chosenSourceId} a ${firestoreDatabaseId}: ${migratedListsCount} ubicaciones, ${migratedProductsCount} productos y ${migratedEntriesCount} pendientes.`;
         pushToast({ message: summary, tone: 'success' }, 6000);
         return { ok: true, migrated: totalMigrated, message: summary };
       } catch (err) {
-        const msg = 'No se pudieron copiar los datos desde la base de origen.';
-        if (!options?.silentIfEmpty) {
-          pushToast({ message: msg, tone: 'error' });
+        const transient = isTransientFirestoreUnavailable(err);
+        if (transient) {
+          setDatabaseRestoring(true);
         }
-        console.error('Legacy migration error:', err);
+        const msg = transient
+          ? `La base de datos ${firestoreDatabaseId} está completando una restauración en Firebase. Inténtalo en un par de minutos.`
+          : 'No se pudieron copiar los datos desde la base de origen.';
+        if (!options?.silentIfEmpty) {
+          pushToast({ message: msg, tone: transient ? 'warning' : 'error' });
+        } else if (!transient) {
+          console.error('Legacy migration error:', err);
+        }
         return { ok: false, migrated: 0, message: msg };
       } finally {
         migrationRunningRef.current = false;
@@ -699,20 +931,21 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   // Automatic first-run migration into active database, or seed defaults if brand new
   useEffect(() => {
-    if (!isFirebaseConfigured || !user || !db) return;
+    if (!isFirebaseConfigured || !user || !db || databaseRestoring) return;
     if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+    // Wait until all 4 listeners confirm real server state (never race against empty local cache)
     if (
-      !cloudLoadedFlags.lists ||
-      !cloudLoadedFlags.products ||
-      !cloudLoadedFlags.entries ||
-      !cloudLoadedFlags.settings
+      !serverSyncedFlags.lists ||
+      !serverSyncedFlags.products ||
+      !serverSyncedFlags.entries ||
+      !serverSyncedFlags.settings
     ) {
       return;
     }
     if (seedingRef.current || migrationRunningRef.current) return;
 
     const uid = user.uid;
-    const migrationMarkerKey = `appCompras_migrated_to_${firestoreDatabaseId}_${uid}`;
+    const migrationMarkerKey = `appCompras_migrated_v2_${firestoreDatabaseId}_${uid}`;
     let alreadyMigrated = false;
     try {
       alreadyMigrated = window.localStorage.getItem(migrationMarkerKey) === '1';
@@ -723,7 +956,8 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const shouldTryLegacyMigration =
       migrationSourceDbs.length > 0 &&
       !alreadyMigrated &&
-      (!cloudSettings.seededDefaults || (cloudProducts.length === 0 && cloudEntries.length === 0));
+      cloudProducts.length === 0 &&
+      cloudEntries.length === 0;
 
     const shouldSeedDefaults = !cloudSettings.seededDefaults && cloudLists.length === 0;
 
@@ -736,6 +970,10 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       try {
         if (shouldTryLegacyMigration) {
           const result = await runLegacyMigration({ silentIfEmpty: true });
+          if (!result.ok) {
+            seedingRef.current = false;
+            return;
+          }
           if (result.migrated > 0) {
             return;
           }
@@ -770,15 +1008,20 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         await batch.commit();
       } catch (err) {
         seedingRef.current = false;
+        if (isTransientFirestoreUnavailable(err)) {
+          setDatabaseRestoring(true);
+          return;
+        }
         handleFirestoreError(err, OperationType.WRITE, COLLECTIONS.LISTS);
       }
     })();
   }, [
     user,
-    cloudLoadedFlags.lists,
-    cloudLoadedFlags.products,
-    cloudLoadedFlags.entries,
-    cloudLoadedFlags.settings,
+    databaseRestoring,
+    serverSyncedFlags.lists,
+    serverSyncedFlags.products,
+    serverSyncedFlags.entries,
+    serverSyncedFlags.settings,
     cloudSettings.seededDefaults,
     cloudLists.length,
     cloudProducts.length,
@@ -1685,6 +1928,8 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     hasPendingWrites,
     isFromCache,
     isLoadingData,
+    databaseRestoring,
+    retryConnection,
     signInWithGoogle,
     signOut,
     clearAuthError: () => setAuthError(null),
@@ -1708,7 +1953,12 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     loadSampleData,
     hasLegacyDatabase: migrationSourceDbs.length > 0,
     isMigratingLegacy,
-    migrateFromLegacyDatabase: () => runLegacyMigration({ silentIfEmpty: false }),
+    migrateFromLegacyDatabase: () =>
+      runLegacyMigration({
+        silentIfEmpty: false,
+        replaceTarget: isDevDatabase,
+        prodOnly: isDevDatabase,
+      }),
     toasts,
     dismissToast,
     pushToast,

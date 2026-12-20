@@ -1,11 +1,11 @@
 {
   "firestore": [
     {
-      "database": "appcompras",
+      "database": "dbcompras",
       "rules": "firestore.rules"
     },
     {
-      "database": "dev-appcompras",
+      "database": "dbcompras-dev",
       "rules": "firestore.rules"
     }
   ],

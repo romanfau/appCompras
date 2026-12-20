@@ -49,9 +49,12 @@ const CUSTOM_FIREBASE_CONFIG: Partial<FirebaseWebConfig> = {
   // firestoreDatabaseId: "(default)",
 };
 
-export const PROD_FIRESTORE_DATABASE_ID = 'appcompras';
-export const DEV_FIRESTORE_DATABASE_ID = 'dev-appcompras';
+export const PROD_FIRESTORE_DATABASE_ID = 'dbcompras';
+export const DEV_FIRESTORE_DATABASE_ID = 'dbcompras-dev';
+export const PREVIOUS_PROD_DATABASE_ID = 'appcompras';
+export const PREVIOUS_DEV_DATABASE_ID = 'dev-appcompras';
 export const LEGACY_FIRESTORE_DATABASE_ID = 'ai-studio-2a08325e-e034-414b-a7bf-ecfdae9ae348';
+export const DEFAULT_FIRESTORE_DATABASE_ID = '(default)';
 
 function isDevelopmentRuntime(): boolean {
   if (import.meta.env.DEV) return true;
@@ -181,14 +184,25 @@ if (isFirebaseConfigured) {
   }
 
   // Read-only source databases for one-way copy into the active database:
-  // - In dev (dev-appcompras): read from production (appcompras), falling back to legacy DB
-  // - In prod (appcompras): read from legacy DB
+  // - In dev (dbcompras-dev): read from production (dbcompras), falling back to previous DBs
+  // - In prod (dbcompras): read from previous production DB (appcompras), falling back to legacy DB
   if (resolvedConfig.projectId === 'nodal-world-wmn89' && dbId) {
     const candidateIds =
       dbId === DEV_FIRESTORE_DATABASE_ID
-        ? [PROD_FIRESTORE_DATABASE_ID, LEGACY_FIRESTORE_DATABASE_ID]
+        ? [
+            PROD_FIRESTORE_DATABASE_ID,
+            PREVIOUS_PROD_DATABASE_ID,
+            PREVIOUS_DEV_DATABASE_ID,
+            LEGACY_FIRESTORE_DATABASE_ID,
+            DEFAULT_FIRESTORE_DATABASE_ID,
+          ]
         : dbId === PROD_FIRESTORE_DATABASE_ID
-          ? [LEGACY_FIRESTORE_DATABASE_ID]
+          ? [
+              PREVIOUS_PROD_DATABASE_ID,
+              LEGACY_FIRESTORE_DATABASE_ID,
+              PREVIOUS_DEV_DATABASE_ID,
+              DEFAULT_FIRESTORE_DATABASE_ID,
+            ]
           : [];
 
     for (const sourceId of candidateIds) {
@@ -204,6 +218,17 @@ if (isFirebaseConfigured) {
 
 export { app, auth, db, migrationSourceDbs, googleProvider, offlinePersistenceEnabled };
 
+export function isTransientFirestoreUnavailable(error: unknown): boolean {
+  const msg = error instanceof Error ? error.message : String(error ?? '');
+  const code = (error as { code?: string } | null)?.code ?? '';
+  return (
+    msg.includes('undergoing a restore') ||
+    msg.includes('client is offline') ||
+    msg.includes('Failed to get document') ||
+    code === 'unavailable'
+  );
+}
+
 // ============================================================================
 // Startup Connection Check (per Firebase Integration guidelines)
 // ============================================================================
@@ -214,7 +239,9 @@ async function testConnection() {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {
     if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration or network connection.');
+      console.warn(
+        `Firestore (${firestoreDatabaseId}) aún no está disponible (sin conexión o en proceso de restauración).`
+      );
     }
   }
 }

@@ -41,10 +41,10 @@ jobs:
       - name: Build production bundle
         env:
           VITE_BASE_PATH: '/'
-          VITE_FIRESTORE_DATABASE_ID: 'appcompras'
+          VITE_FIRESTORE_DATABASE_ID: 'dbcompras'
         run: npm run build
 
-      - name: Deploy Firestore security rules (appcompras & dev-appcompras)
+      - name: Deploy Firestore security rules (dbcompras & dbcompras-dev)
         env:
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: |

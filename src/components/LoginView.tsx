@@ -20,12 +20,10 @@ export const LoginView: React.FC = () => {
           </div>
           <div>
             <h1 className="font-display text-2xl font-extrabold tracking-tight text-zinc-900 flex items-baseline justify-center gap-2">
-              <span>{isDevDatabase ? 'appCompras_dev' : 'appCompras'}</span>
-              {!isDevDatabase && (
-                <span className="text-xs font-semibold text-zinc-400 tabular-nums">
-                  v{APP_VERSION}
-                </span>
-              )}
+              <span>{isDevDatabase ? 'appCompras-dev' : 'appCompras'}</span>
+              <span className="text-xs font-semibold text-zinc-400 tabular-nums">
+                v{APP_VERSION}
+              </span>
             </h1>
             <p className="mt-1.5 text-sm text-zinc-500 leading-relaxed">
               Inicia sesión con Google para acceder a tus listas de la compra sincronizadas.

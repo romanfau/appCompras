@@ -31,8 +31,8 @@ Las reglas completas y validadas con `@firebase/eslint-plugin-security-rules` se
 
 ## 5. Despliegue automático en Firebase Hosting y Reglas de Firestore (GitHub Actions)
 El repositorio incluye `firebase.json`, `.firebaserc` y los workflows en `.github/workflows/` configurados para:
-- Desplegar exactamente las mismas reglas (`firestore.rules`) en **`appcompras`** (producción) y **`dev-appcompras`** (desarrollo) en cada despliegue (`deploy.yml` al hacer `push` a `main`/`master`, y `sync-firestore-rules.yml` en ramas `dev`/`develop` o ejecución manual).
-- Compilar la app apuntando a **`appcompras`** y publicarla en **Firebase Hosting** (`nodal-world-wmn89`).
+- Desplegar exactamente las mismas reglas (`firestore.rules`) en **`dbcompras`** (producción) y **`dbcompras-dev`** (desarrollo) en cada despliegue (`deploy.yml` al hacer `push` a `main`/`master`, y `sync-firestore-rules.yml` en ramas `dev`/`develop` o ejecución manual).
+- Compilar la app apuntando a **`dbcompras`** y publicarla en **Firebase Hosting** (`nodal-world-wmn89`).
 
 ### Pasos únicos de configuración
 1. **Activar Firebase Hosting**: abre [Firebase Console — Hosting](https://console.firebase.google.com/project/nodal-world-wmn89/hosting) y pulsa **Comenzar** (si aún no está habilitado).

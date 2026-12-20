@@ -3,7 +3,7 @@
   "appId": "1:614670156729:web:943f6f63abc3927d9a2c68",
   "apiKey": "AIzaSyAOWl6MbYvAFomqB0GnbTP_VCxnQXOjk7g",
   "authDomain": "nodal-world-wmn89.firebaseapp.com",
-  "firestoreDatabaseId": "dev-appcompras",
+  "firestoreDatabaseId": "dbcompras-dev",
   "storageBucket": "nodal-world-wmn89.firebasestorage.app",
   "messagingSenderId": "614670156729",
   "measurementId": "",

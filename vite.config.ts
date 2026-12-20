@@ -48,9 +48,9 @@ export default defineConfig(({command}) => {
         manifest: {
           id: base,
           name: isDevServe
-            ? 'appCompras_dev — Listas de la compra'
+            ? `appCompras-dev v${appVersion} — Listas de la compra`
             : `appCompras v${appVersion} — Listas de la compra`,
-          short_name: isDevServe ? 'appCompras_dev' : 'appCompras',
+          short_name: isDevServe ? 'appCompras-dev' : 'appCompras',
           description: 'Listas de la compra por ubicaciones con favoritos, historial inteligente y soporte offline.',
           theme_color: '#15803d',
           background_color: '#f7f8f7',

@@ -38,7 +38,7 @@ jobs:
       - name: Build production bundle for GitHub Pages
         env:
           VITE_BASE_PATH: ${{ steps.pages.outputs.base_path || '/' }}
-          VITE_FIRESTORE_DATABASE_ID: 'appcompras'
+          VITE_FIRESTORE_DATABASE_ID: 'dbcompras'
           VITE_GITHUB_PAGES: 'true'
         run: npm run build
 

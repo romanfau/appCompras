@@ -38,7 +38,7 @@ jobs:
         with:
           node-version: 22
 
-      - name: Deploy Firestore security rules (appcompras & dev-appcompras)
+      - name: Deploy Firestore security rules (dbcompras & dbcompras-dev)
         env:
           FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: |
