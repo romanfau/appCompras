@@ -64,7 +64,10 @@ function isDevelopmentRuntime(): boolean {
       host === 'localhost' ||
       host === '127.0.0.1' ||
       host.endsWith('.local') ||
-      host.startsWith('ais-dev-')
+      host.startsWith('ais-dev-') ||
+      host.startsWith('ais-pre-') ||
+      host === 'ai.studio' ||
+      host.endsWith('.ai.studio')
     ) {
       return true;
     }

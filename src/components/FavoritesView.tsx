@@ -68,20 +68,20 @@ export const FavoritesView: React.FC<FavoritesViewProps> = ({ onOpenAdd }) => {
   };
 
   return (
-    <div className="space-y-5 max-w-4xl">
-      {/* Target location selector bar for 1-tap quick add */}
-      <div className="rounded-2xl bg-white border border-zinc-200/80 p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
-          <span className="text-xs font-semibold text-zinc-600">
+    <div className="space-y-2.5 sm:space-y-3 max-w-4xl">
+      {/* Target location selector card for 1-tap quick add */}
+      <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-xs space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-[11px] font-bold text-slate-600 uppercase tracking-wider">
             Añadir favoritos con un toque a:
           </span>
           {selectedListIds.length === 0 && (
-            <span className="text-xs font-medium text-amber-700">
+            <span className="text-[11px] font-semibold text-amber-600">
               Selecciona al menos una ubicación
             </span>
           )}
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-1.5">
           {lists.map((loc) => {
             const active = selectedListIds.includes(loc.id);
             return (
@@ -92,18 +92,20 @@ export const FavoritesView: React.FC<FavoritesViewProps> = ({ onOpenAdd }) => {
                 aria-pressed={active}
                 style={
                   active
-                    ? { backgroundColor: loc.color, borderColor: loc.color }
-                    : undefined
+                    ? { backgroundColor: loc.color, color: '#ffffff', borderColor: loc.color }
+                    : {
+                        backgroundColor: `${loc.color}14`,
+                        color: loc.color,
+                        borderColor: `${loc.color}3D`,
+                      }
                 }
-                className={`inline-flex items-center gap-2 min-h-[40px] rounded-full border px-4 py-1.5 text-sm transition-all whitespace-nowrap shrink-0 ${
-                  active
-                    ? 'text-white font-semibold shadow-xs'
-                    : 'font-medium bg-zinc-50 text-zinc-700 border-zinc-200 hover:border-zinc-400'
+                className={`inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold transition cursor-pointer whitespace-nowrap shrink-0 ${
+                  active ? 'shadow-2xs' : 'hover:brightness-95'
                 }`}
               >
                 <span
-                  className={`w-2.5 h-2.5 rounded-full shrink-0 ${active ? 'bg-white/90' : ''}`}
-                  style={active ? undefined : { backgroundColor: loc.color }}
+                  className="w-2 h-2 rounded-full shrink-0"
+                  style={{ backgroundColor: active ? '#ffffff' : loc.color }}
                 />
                 <span>{loc.name}</span>
                 {active && <Check className="w-3.5 h-3.5 text-white" />}
@@ -113,57 +115,62 @@ export const FavoritesView: React.FC<FavoritesViewProps> = ({ onOpenAdd }) => {
         </div>
       </div>
 
-      {/* Filter & sort bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="relative flex-1 max-w-md">
-          <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+      {/* Compact search + sort card */}
+      <div className="bg-white p-2.5 rounded-xl border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-2">
+        <div className="relative flex-1 min-w-[180px]">
+          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={searchText}
             onChange={(e) => setSearchText(e.target.value)}
             placeholder="Buscar en Favoritos..."
-            className="w-full min-h-[42px] rounded-xl border border-zinc-200 bg-white pl-10 pr-9 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/15"
+            className="w-full pl-8 pr-7 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white transition"
           />
           {searchText && (
             <button
               type="button"
               onClick={() => setSearchText('')}
               aria-label="Limpiar búsqueda"
-              className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-zinc-400 hover:text-zinc-700"
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
             >
-              <X className="w-4 h-4" />
+              <X className="w-3.5 h-3.5" />
             </button>
           )}
         </div>
 
-        <SortControl value={sortMode} onChange={setSortMode} compact />
+        <SortControl value={sortMode} onChange={setSortMode} />
       </div>
 
       {/* Favorites list */}
       {favoriteProducts.length === 0 ? (
-        <div className="rounded-2xl bg-white border border-zinc-200/80 px-6 py-12 text-center">
-          <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center mx-auto mb-4">
+        <div className="bg-white rounded-xl border border-dashed border-slate-300 p-8 text-center space-y-3">
+          <div className="w-12 h-12 rounded-full bg-amber-50 text-amber-500 flex items-center justify-center mx-auto">
             <Star className="w-6 h-6" />
           </div>
-          <h2 className="text-base font-bold text-zinc-900">
-            {searchText ? 'Sin coincidencias en Favoritos' : 'Aún no tienes productos favoritos'}
-          </h2>
-          <p className="mt-1.5 text-sm text-zinc-500 max-w-sm mx-auto leading-relaxed">
-            Pulsa la estrella (★) en cualquier producto de tus listas o del catálogo para tener tus compras habituales siempre a mano.
-          </p>
+          <div>
+            <h2 className="text-sm sm:text-base font-bold text-slate-800">
+              {searchText ? 'Sin coincidencias en Favoritos' : 'Aún no tienes productos favoritos'}
+            </h2>
+            <p className="mt-1 text-xs text-slate-500 max-w-sm mx-auto leading-relaxed">
+              Pulsa la estrella (★) en cualquier producto de tus listas o del catálogo para tener
+              tus compras habituales siempre a mano.
+            </p>
+          </div>
           {!searchText && (
-            <button
-              type="button"
-              onClick={() => onOpenAdd(selectedListIds[0] ?? lists[0]?.id ?? null)}
-              className="mt-6 inline-flex items-center gap-2 min-h-[44px] rounded-xl bg-emerald-700 hover:bg-emerald-800 px-5 py-2.5 text-sm font-semibold text-white transition-colors"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Añadir producto</span>
-            </button>
+            <div className="pt-1">
+              <button
+                type="button"
+                onClick={() => onOpenAdd(selectedListIds[0] ?? lists[0]?.id ?? null)}
+                className="inline-flex items-center space-x-1.5 px-4 py-2 text-xs font-bold rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white shadow-xs transition cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Añadir producto</span>
+              </button>
+            </div>
           )}
         </div>
       ) : (
-        <ul className="rounded-2xl bg-white border border-zinc-200/80 divide-y divide-zinc-100 overflow-hidden shadow-2xs">
+        <ul className="bg-white rounded-xl border border-slate-200 shadow-xs divide-y divide-slate-100 overflow-hidden">
           {favoriteProducts.map((prod) => {
             const pendingSet = activeEntriesByProduct.get(prod.id);
             const alreadyInAllSelected =
@@ -173,35 +180,45 @@ export const FavoritesView: React.FC<FavoritesViewProps> = ({ onOpenAdd }) => {
             return (
               <li
                 key={prod.id}
-                className="flex items-center justify-between gap-2 px-3 sm:px-4 py-3 min-h-[62px] hover:bg-zinc-50/70 transition-colors"
+                className="flex items-center justify-between gap-2 px-2.5 sm:px-3.5 py-2 min-h-[52px] hover:bg-slate-50/80 transition-colors"
               >
-                <div className="flex items-center gap-2 min-w-0 flex-1">
+                <div className="flex items-center gap-1.5 min-w-0 flex-1">
                   <button
                     type="button"
                     onClick={() => void toggleFavorite(prod.id)}
                     aria-label={`Quitar ${prod.name} de Favoritos`}
                     title="Quitar de Favoritos"
-                    className="min-h-[44px] min-w-[44px] -ml-1 flex items-center justify-center rounded-xl text-amber-500 hover:bg-amber-50 transition-colors shrink-0"
+                    className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-amber-500 hover:bg-amber-50 transition-colors shrink-0 cursor-pointer"
                   >
-                    <Star className="w-5 h-5 fill-current" />
+                    <Star className="w-4 h-4 fill-current" />
                   </button>
 
                   <div className="min-w-0 flex-1">
-                    <p className="text-[15px] font-medium text-zinc-900 truncate">{prod.name}</p>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-zinc-500">
+                    <p className="text-sm font-medium text-slate-800 truncate">{prod.name}</p>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-slate-500">
                       <span>{formatRelativeTimeEs(prod.lastCheckedAt)}</span>
-                      {pendingSet && pendingSet.size > 0 && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span className="text-emerald-700 font-medium">
-                            En{' '}
-                            {Array.from(pendingSet)
-                              .map((id) => lists.find((l) => l.id === id)?.name)
-                              .filter(Boolean)
-                              .join(', ')}
-                          </span>
-                        </>
-                      )}
+                      {pendingSet && pendingSet.size > 0 && (() => {
+                        const pendingLists = Array.from(pendingSet)
+                          .map((id) => lists.find((l) => l.id === id))
+                          .filter((l): l is NonNullable<typeof l> => Boolean(l));
+                        if (pendingLists.length === 0) return null;
+                        return (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span>
+                              En{' '}
+                              {pendingLists.map((loc, idx) => (
+                                <React.Fragment key={loc.id}>
+                                  {idx > 0 && ', '}
+                                  <span className="font-semibold" style={{ color: loc.color }}>
+                                    {loc.name}
+                                  </span>
+                                </React.Fragment>
+                              ))}
+                            </span>
+                          </>
+                        );
+                      })()}
                     </div>
                   </div>
                 </div>
@@ -217,10 +234,10 @@ export const FavoritesView: React.FC<FavoritesViewProps> = ({ onOpenAdd }) => {
                       quantity: '1',
                     })
                   }
-                  className={`inline-flex items-center gap-1.5 min-h-[42px] rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                  className={`inline-flex items-center space-x-1 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     alreadyInAllSelected
-                      ? 'bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100'
-                      : 'bg-emerald-700 text-white hover:bg-emerald-800 disabled:bg-zinc-200 disabled:text-zinc-400'
+                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
+                      : 'bg-emerald-600 text-white hover:bg-emerald-500 disabled:bg-slate-200 disabled:text-slate-400 shadow-2xs'
                   }`}
                 >
                   {alreadyInAllSelected ? (

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Cloud, CloudOff, RefreshCw, WifiOff } from 'lucide-react';
+import { Cloud, CloudOff, RefreshCw } from 'lucide-react';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { useShoppingStore } from '../store/useShoppingStore';
 
@@ -15,33 +15,36 @@ export const ConnectivityBadge: React.FC<ConnectivityBadgeProps> = ({
   const isOnline = useOnlineStatus();
   const { hasPendingWrites } = useShoppingStore();
 
+  let badgeClass: string;
   let icon: React.ReactNode;
   let label: string;
   let fullTitle: string;
-  let toneClass: string;
 
   if (!isOnline) {
-    icon = <WifiOff className="w-3.5 h-3.5 shrink-0" />;
+    badgeClass =
+      'bg-amber-100 text-amber-900 border-amber-200/90 hover:bg-amber-50';
+    icon = <CloudOff className="w-3.5 h-3.5 shrink-0 text-amber-700" />;
     label = compact ? 'Sin conexión' : 'Sin conexión · Guardado local';
     fullTitle =
       'Sin conexión a internet — los cambios se guardan en este dispositivo y se sincronizarán al recuperar cobertura';
-    toneClass = 'text-amber-700 bg-amber-50/90 border-amber-200/80';
   } else if (hasPendingWrites) {
-    icon = <RefreshCw className="w-3.5 h-3.5 shrink-0 animate-spin" />;
+    badgeClass =
+      'bg-emerald-50 text-emerald-900 border-emerald-200/90 hover:bg-white';
+    icon = <RefreshCw className="w-3.5 h-3.5 shrink-0 text-emerald-600 animate-spin" />;
     label = compact ? 'Sincronizando' : 'Sincronizando cambios...';
     fullTitle = 'Subiendo cambios guardados offline a Firebase Firestore';
-    toneClass = 'text-emerald-700 bg-emerald-50/80 border-emerald-200/70';
   } else {
-    icon = <Cloud className="w-3.5 h-3.5 shrink-0" />;
+    badgeClass =
+      'bg-emerald-100 text-emerald-900 border-emerald-200/90 hover:bg-emerald-50';
+    icon = <Cloud className="w-3.5 h-3.5 shrink-0 text-emerald-600" />;
     label = compact ? 'En línea' : 'En línea · Sincronizado';
     fullTitle = 'Conectado en tiempo real a Firebase Firestore con caché offline activa';
-    toneClass = 'text-emerald-800 bg-emerald-50/70 border-emerald-200/70';
   }
 
   const content = (
     <span
       title={fullTitle}
-      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${toneClass}`}
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors ${badgeClass}`}
     >
       {icon}
       <span>{label}</span>
@@ -53,7 +56,7 @@ export const ConnectivityBadge: React.FC<ConnectivityBadgeProps> = ({
       <button
         type="button"
         onClick={onClick}
-        className="min-h-[36px] flex items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 rounded-lg"
+        className="flex items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 rounded-full cursor-pointer"
         aria-label={fullTitle}
       >
         {content}

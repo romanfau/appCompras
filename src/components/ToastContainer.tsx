@@ -10,23 +10,23 @@ export const ToastContainer: React.FC = () => {
   return (
     <div
       aria-live="polite"
-      className="fixed left-4 right-4 bottom-20 lg:bottom-6 lg:left-auto lg:right-6 lg:w-[380px] z-50 flex flex-col gap-2 pointer-events-none"
+      className="fixed left-3 right-3 bottom-20 sm:bottom-5 sm:left-auto sm:right-5 sm:w-[360px] z-50 flex flex-col gap-2 pointer-events-none"
     >
       {toasts.map((toast) => {
         const bgClass =
           toast.tone === 'warning'
-            ? 'bg-amber-950 text-amber-50 border-amber-800/60'
+            ? 'bg-amber-950 text-amber-50 border-amber-800/70'
             : toast.tone === 'error'
-              ? 'bg-red-950 text-red-50 border-red-800/60'
-              : 'bg-zinc-900 text-zinc-50 border-zinc-800';
+              ? 'bg-rose-950 text-rose-50 border-rose-800/70'
+              : 'bg-slate-900 text-slate-50 border-slate-700';
 
         return (
           <div
             key={toast.id}
-            className={`pointer-events-auto flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm shadow-lg ${bgClass}`}
+            className={`pointer-events-auto flex items-center justify-between gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs sm:text-sm shadow-lg ${bgClass}`}
           >
             <span className="leading-snug flex-1">{toast.message}</span>
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex items-center gap-1 shrink-0">
               {toast.onUndo && (
                 <button
                   type="button"
@@ -34,7 +34,7 @@ export const ToastContainer: React.FC = () => {
                     toast.onUndo?.();
                     dismissToast(toast.id);
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 px-3 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors min-h-[34px]"
+                  className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 px-2.5 py-1 text-xs font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   {toast.undoLabel ?? 'Deshacer'}
@@ -44,9 +44,9 @@ export const ToastContainer: React.FC = () => {
                 type="button"
                 onClick={() => dismissToast(toast.id)}
                 aria-label="Cerrar aviso"
-                className="p-1.5 text-zinc-400 hover:text-white rounded-lg transition-colors"
+                className="p-1 text-slate-400 hover:text-white rounded-lg transition-colors cursor-pointer"
               >
-                <X className="w-4 h-4" />
+                <X className="w-3.5 h-3.5" />
               </button>
             </div>
           </div>

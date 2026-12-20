@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Plus, Search, Star, X } from 'lucide-react';
+import { Check, Plus, Search, ShoppingCart, Star, X } from 'lucide-react';
 import { FIELD_LIMITS, type CatalogProduct, type HistorySortMode } from '../types/shopping';
 import { useShoppingStore } from '../store/useShoppingStore';
 import {
@@ -146,39 +146,40 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="add-product-sheet-title"
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-zinc-950/45 backdrop-blur-xs sm:p-4"
+      className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center sm:p-4"
       onClick={onClose}
     >
       <div
-        className="w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl bg-white border border-zinc-200 shadow-2xl max-h-[92vh] flex flex-col overflow-hidden"
+        className="w-full sm:max-w-lg rounded-t-2xl sm:rounded-2xl bg-white border border-slate-200 shadow-2xl max-h-[92vh] flex flex-col overflow-hidden animate-slide-up"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Mobile grab handle */}
-        <div className="sm:hidden pt-3 pb-1 flex justify-center shrink-0">
-          <div className="w-10 h-1.5 rounded-full bg-zinc-200" />
-        </div>
-
-        {/* Header */}
-        <div className="flex items-center justify-between px-5 pt-3 pb-3 border-b border-zinc-100 shrink-0">
-          <h2 id="add-product-sheet-title" className="text-base font-bold text-zinc-900">
-            Añadir producto
-          </h2>
+        {/* Dark Header (appDespensa style) */}
+        <div className="px-4 py-3 bg-slate-900 text-white flex items-center justify-between shrink-0">
+          <div className="flex items-center space-x-2">
+            <ShoppingCart className="w-4 h-4 text-emerald-400 shrink-0" />
+            <h2 id="add-product-sheet-title" className="font-bold text-sm sm:text-base">
+              Añadir a la lista de compras
+            </h2>
+          </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Cerrar"
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 transition-colors"
+            className="text-slate-400 hover:text-white p-1 rounded-lg transition-colors cursor-pointer"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Form block */}
-        <form onSubmit={handleSubmitForm} className="p-5 pb-4 space-y-4 border-b border-zinc-100 shrink-0">
+        <form
+          onSubmit={handleSubmitForm}
+          className="p-3.5 sm:p-4 space-y-3 border-b border-slate-200 shrink-0"
+        >
           {/* Product input */}
           <div>
             <div className="relative">
-              <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 ref={inputRef}
                 type="text"
@@ -186,7 +187,7 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
                 value={queryText}
                 onChange={(e) => setQueryText(e.target.value)}
                 placeholder="Escribe o busca un producto (ej. Leche, Pan...)"
-                className="w-full min-h-[46px] rounded-xl border border-zinc-300 bg-white pl-10 pr-10 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
+                className="w-full pl-9 pr-8 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-300 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white transition"
               />
               {queryText && (
                 <button
@@ -196,21 +197,22 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
                     inputRef.current?.focus();
                   }}
                   aria-label="Limpiar búsqueda"
-                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-zinc-400 hover:text-zinc-700 rounded-lg"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
                 >
-                  <X className="w-4 h-4" />
+                  <X className="w-3.5 h-3.5" />
                 </button>
               )}
             </div>
             {exactCatalogMatch && (
-              <p className="mt-1.5 text-xs text-emerald-700 font-medium">
-                Coincide con "{exactCatalogMatch.name}" en tu catálogo — se reutilizará sin duplicar.
+              <p className="mt-1 text-[11px] text-emerald-700 font-semibold">
+                Coincide con "{exactCatalogMatch.name}" en tu catálogo — se reutilizará sin
+                duplicar.
               </p>
             )}
           </div>
 
           {/* Quantity + Favorite row */}
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center space-x-2">
             <div className="flex-1">
               <label htmlFor="add-qty-input" className="sr-only">
                 Cantidad
@@ -222,7 +224,7 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
                 value={quantity}
                 onChange={(e) => setQuantity(e.target.value)}
                 placeholder="Cantidad (por defecto 1)"
-                className="w-full min-h-[44px] rounded-xl border border-zinc-200 bg-zinc-50/70 px-3.5 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:bg-white focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
+                className="w-full px-3 py-1.5 sm:py-2 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white transition"
               />
             </div>
 
@@ -231,35 +233,35 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
               onClick={() => setIsFavorite((prev) => !prev)}
               aria-pressed={isFavorite}
               title={isFavorite ? 'Marcado como Favorito' : 'Marcar como Favorito'}
-              className={`inline-flex items-center gap-1.5 min-h-[44px] rounded-xl border px-3.5 py-2 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+              className={`px-3 py-1.5 sm:py-2 rounded-lg border text-xs font-semibold flex items-center space-x-1.5 transition shrink-0 cursor-pointer ${
                 isFavorite
                   ? 'border-amber-300 bg-amber-50 text-amber-700'
-                  : 'border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-50'
+                  : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
               }`}
             >
-              <Star className={`w-4 h-4 ${isFavorite ? 'fill-amber-500 text-amber-500' : ''}`} />
+              <Star className={`w-3.5 h-3.5 ${isFavorite ? 'fill-amber-500 text-amber-500' : ''}`} />
               <span>Favorito</span>
             </button>
           </div>
 
           {/* Target real locations multi-select */}
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-semibold text-zinc-600">
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold text-slate-600 uppercase tracking-wider">
                 Ubicaciones destino
               </span>
               {selectedListIds.length === 0 && (
-                <span className="text-xs font-medium text-amber-700">
+                <span className="text-[11px] font-semibold text-amber-600">
                   Elige al menos una ubicación
                 </span>
               )}
             </div>
             {lists.length === 0 ? (
-              <p className="text-xs text-zinc-500">
-                No hay ubicaciones creadas. Añade una en Configuración.
+              <p className="text-xs text-slate-500">
+                No hay ubicaciones creadas. Añade una primero.
               </p>
             ) : (
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-1.5">
                 {lists.map((loc) => {
                   const selected = selectedListIds.includes(loc.id);
                   return (
@@ -270,18 +272,20 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
                       aria-pressed={selected}
                       style={
                         selected
-                          ? { backgroundColor: loc.color, borderColor: loc.color }
-                          : undefined
+                          ? { backgroundColor: loc.color, color: '#ffffff', borderColor: loc.color }
+                          : {
+                              backgroundColor: `${loc.color}14`,
+                              color: loc.color,
+                              borderColor: `${loc.color}3D`,
+                            }
                       }
-                      className={`inline-flex items-center gap-2 min-h-[40px] rounded-full border px-4 py-1.5 text-sm transition-all whitespace-nowrap shrink-0 ${
-                        selected
-                          ? 'text-white font-semibold shadow-xs'
-                          : 'font-medium bg-white text-zinc-700 border-zinc-200 hover:border-zinc-400'
+                      className={`inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold transition cursor-pointer whitespace-nowrap shrink-0 ${
+                        selected ? 'shadow-2xs' : 'hover:brightness-95'
                       }`}
                     >
                       <span
-                        className={`w-2.5 h-2.5 rounded-full shrink-0 ${selected ? 'bg-white/90' : ''}`}
-                        style={selected ? undefined : { backgroundColor: loc.color }}
+                        className="w-2 h-2 rounded-full shrink-0"
+                        style={{ backgroundColor: selected ? '#ffffff' : loc.color }}
                       />
                       <span>{loc.name}</span>
                       {selected && <Check className="w-3.5 h-3.5 text-white" />}
@@ -296,7 +300,7 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
           <button
             type="submit"
             disabled={submitting || !queryText.trim() || selectedListIds.length === 0}
-            className="w-full min-h-[46px] rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:bg-zinc-200 disabled:text-zinc-400 px-4 py-2.5 text-sm font-semibold text-white flex items-center justify-center gap-2 transition-colors active:scale-[0.99]"
+            className="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs sm:text-sm font-bold flex items-center justify-center space-x-1.5 shadow-xs transition cursor-pointer active:scale-[0.99]"
           >
             <Plus className="w-4 h-4" />
             <span>
@@ -310,29 +314,26 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
         </form>
 
         {/* History / Catalog Quick-Pick List */}
-        <div className="flex-1 overflow-y-auto bg-[#F7F8F7]/60">
-          <div className="sticky top-0 z-10 bg-[#F7F8F7]/95 backdrop-blur-xs px-5 py-2.5 border-b border-zinc-200/70 flex items-center justify-between gap-2 flex-wrap">
-            <span className="text-xs font-semibold text-zinc-600 tabular-nums">
+        <div className="flex-1 overflow-y-auto bg-slate-50">
+          <div className="sticky top-0 z-10 bg-slate-100/95 backdrop-blur-xs px-3.5 py-2 border-b border-slate-200 flex items-center justify-between gap-2">
+            <span className="text-[11px] font-bold text-slate-600 uppercase tracking-wider tabular-nums">
               Historial ({filteredHistory.length})
             </span>
             <SortControl
               value={historySort}
               onChange={setHistorySort}
               includeLastChecked
-              compact
             />
           </div>
 
           {filteredHistory.length === 0 ? (
-            <div className="px-5 py-10 text-center">
-              <p className="text-sm text-zinc-500">
-                {products.length === 0
-                  ? 'Tu catálogo está vacío. Los productos que añadas se recordarán aquí automáticamente.'
-                  : 'No hay coincidencias en el historial. Pulsa "Añadir" para crearlo.'}
-              </p>
+            <div className="px-4 py-8 text-center text-xs text-slate-500">
+              {products.length === 0
+                ? 'Tu catálogo está vacío. Los productos que añadas se recordarán aquí automáticamente.'
+                : 'No hay coincidencias en el historial. Pulsa "Añadir" para crearlo.'}
             </div>
           ) : (
-            <ul className="divide-y divide-zinc-200/60 bg-white">
+            <ul className="bg-white divide-y divide-slate-100">
               {filteredHistory.map((prod) => {
                 const activeListsSet = entryMapByProduct.get(prod.id);
                 const pendingInAllSelected =
@@ -342,7 +343,7 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
                 return (
                   <li
                     key={prod.id}
-                    className="flex items-center justify-between gap-2 px-4 py-2.5 hover:bg-zinc-50/80 transition-colors"
+                    className="flex items-center justify-between gap-2 px-3.5 py-2 hover:bg-slate-50/80 transition-colors"
                   >
                     <button
                       type="button"
@@ -351,31 +352,39 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
                         setIsFavorite(prod.isFavorite);
                         inputRef.current?.focus();
                       }}
-                      className="flex-1 min-w-0 text-left py-1"
+                      className="flex-1 min-w-0 text-left py-0.5 cursor-pointer"
                     >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className="text-sm font-medium text-zinc-900 truncate">
-                          {prod.name}
-                        </span>
-                      </div>
-                      <div className="mt-0.5 flex items-center gap-1.5 text-xs text-zinc-500">
+                      <p className="text-xs sm:text-sm font-medium text-slate-800 truncate">
+                        {prod.name}
+                      </p>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[11px] text-slate-500">
                         <span>
                           {prod.lastCheckedAt
                             ? `Tachado: ${formatRelativeTimeEs(prod.lastCheckedAt)}`
                             : 'En catálogo'}
                         </span>
-                        {activeListsSet && activeListsSet.size > 0 && (
-                          <>
-                            <span aria-hidden="true">·</span>
-                            <span className="text-emerald-700 font-medium">
-                              Pendiente en{' '}
-                              {Array.from(activeListsSet)
-                                .map((id) => lists.find((l) => l.id === id)?.name)
-                                .filter(Boolean)
-                                .join(', ')}
-                            </span>
-                          </>
-                        )}
+                        {activeListsSet && activeListsSet.size > 0 && (() => {
+                          const pendingLists = Array.from(activeListsSet)
+                            .map((id) => lists.find((l) => l.id === id))
+                            .filter((l): l is NonNullable<typeof l> => Boolean(l));
+                          if (pendingLists.length === 0) return null;
+                          return (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span>
+                                Pendiente en{' '}
+                                {pendingLists.map((loc, idx) => (
+                                  <React.Fragment key={loc.id}>
+                                    {idx > 0 && ', '}
+                                    <span className="font-semibold" style={{ color: loc.color }}>
+                                      {loc.name}
+                                    </span>
+                                  </React.Fragment>
+                                ))}
+                              </span>
+                            </>
+                          );
+                        })()}
                       </div>
                     </button>
 
@@ -384,13 +393,13 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
                         type="button"
                         onClick={() => void toggleFavorite(prod.id)}
                         aria-label={prod.isFavorite ? 'Quitar de Favoritos' : 'Marcar como Favorito'}
-                        className={`min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl transition-colors ${
+                        className={`w-8 h-8 flex items-center justify-center rounded-lg transition-colors cursor-pointer ${
                           prod.isFavorite
-                            ? 'text-amber-500'
-                            : 'text-zinc-300 hover:text-amber-500'
+                            ? 'text-amber-500 hover:bg-amber-50'
+                            : 'text-slate-300 hover:text-amber-500 hover:bg-slate-100'
                         }`}
                       >
-                        <Star className={`w-4 h-4 ${prod.isFavorite ? 'fill-current' : ''}`} />
+                        <Star className={`w-3.5 h-3.5 ${prod.isFavorite ? 'fill-current' : ''}`} />
                       </button>
 
                       <button
@@ -398,10 +407,10 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
                         disabled={selectedListIds.length === 0}
                         onClick={() => void handleQuickAddHistoryItem(prod)}
                         aria-label={`Añadir ${prod.name}`}
-                        className={`inline-flex items-center gap-1 min-h-[40px] rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                        className={`inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                           pendingInAllSelected
                             ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                            : 'bg-zinc-900 text-white hover:bg-emerald-700 disabled:bg-zinc-200 disabled:text-zinc-400'
+                            : 'bg-slate-900 text-white hover:bg-emerald-600 disabled:bg-slate-200 disabled:text-slate-400'
                         }`}
                       >
                         {pendingInAllSelected ? (

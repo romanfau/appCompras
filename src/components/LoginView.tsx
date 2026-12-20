@@ -11,23 +11,29 @@ export const LoginView: React.FC = () => {
   const isOnline = useOnlineStatus();
 
   return (
-    <div className="min-h-screen bg-[#F7F8F7] text-[#141816] flex flex-col items-center justify-center p-4">
-      <div className="w-full max-w-md rounded-3xl bg-white border border-zinc-200/80 shadow-sm p-7 sm:p-8 space-y-6">
+    <div className="min-h-screen bg-slate-50 text-slate-800 flex flex-col items-center justify-center p-4">
+      <div className="w-full max-w-md rounded-2xl bg-white border border-slate-200 shadow-xl p-6 sm:p-7 space-y-5 animate-slide-up">
         {/* Brand */}
         <div className="flex flex-col items-center text-center space-y-3">
-          <div className="w-14 h-14 rounded-2xl bg-emerald-700 text-white flex items-center justify-center shadow-sm">
-            <CheckSquare className="w-7 h-7 stroke-[2.25]" />
+          <div className="w-13 h-13 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 flex items-center justify-center shadow-inner">
+            <CheckSquare className="w-6 h-6 stroke-[2.25]" />
           </div>
           <div>
-            <h1 className="font-display text-2xl font-extrabold tracking-tight text-zinc-900 flex items-baseline justify-center gap-2">
-              <span className={isDevDatabase ? 'bg-yellow-300 px-2 py-0.5 rounded-md' : ''}>
+            <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-slate-900 flex items-baseline justify-center gap-2">
+              <span
+                className={
+                  isDevDatabase
+                    ? 'bg-amber-100 text-amber-950 border border-amber-200/90 px-2 py-0.5 rounded-md'
+                    : ''
+                }
+              >
                 {isDevDatabase ? 'appCompras-dev' : 'appCompras'}
               </span>
-              <span className="text-xs font-semibold text-zinc-400 tabular-nums">
+              <span className="text-xs font-semibold text-slate-400 tabular-nums">
                 v{APP_VERSION}
               </span>
             </h1>
-            <p className="mt-1.5 text-sm text-zinc-500 leading-relaxed">
+            <p className="mt-1.5 text-xs sm:text-sm text-slate-600 leading-relaxed">
               {AUTHORIZED_EMAILS.length > 0
                 ? 'Aplicación privada de acceso exclusivo. Inicia sesión con la cuenta de Google autorizada.'
                 : 'Inicia sesión con Google para acceder a tus listas de la compra sincronizadas.'}
@@ -37,13 +43,13 @@ export const LoginView: React.FC = () => {
 
         {/* Auth error banner */}
         {authError && (
-          <div className="rounded-2xl bg-red-50 border border-red-200 p-3.5 text-sm text-red-800 flex items-start justify-between gap-3">
-            <span>{authError}</span>
+          <div className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-xs text-rose-800 flex items-start justify-between gap-2.5">
+            <span className="leading-relaxed">{authError}</span>
             <button
               type="button"
               onClick={clearAuthError}
               aria-label="Cerrar error"
-              className="p-1 text-red-500 hover:text-red-800 shrink-0"
+              className="p-1 text-rose-500 hover:text-rose-800 shrink-0 cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -52,8 +58,8 @@ export const LoginView: React.FC = () => {
 
         {/* Offline warning on first sign-in */}
         {!isOnline && (
-          <div className="rounded-2xl bg-amber-50 border border-amber-200 p-3.5 text-xs text-amber-900 flex items-start gap-2.5 leading-relaxed">
-            <WifiOff className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+          <div className="rounded-xl bg-amber-50 border border-amber-200/80 p-3 text-xs text-amber-900 flex items-start gap-2.5 leading-relaxed">
+            <WifiOff className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
             <span>
               <strong>Sin conexión a internet.</strong> Necesitas estar conectado para iniciar
               sesión la primera vez. Después podrás usar la app sin cobertura.
@@ -62,7 +68,7 @@ export const LoginView: React.FC = () => {
         )}
 
         {!isFirebaseConfigured ? (
-          <div className="rounded-2xl bg-red-50 border border-red-200 p-4 text-xs text-red-800 leading-relaxed">
+          <div className="rounded-xl bg-rose-50 border border-rose-200 p-3.5 text-xs text-rose-800 leading-relaxed">
             Firebase no está configurado en esta aplicación. Añade las credenciales de Firebase para
             habilitar el inicio de sesión.
           </div>
@@ -71,24 +77,24 @@ export const LoginView: React.FC = () => {
             type="button"
             disabled={authBusy || !isOnline}
             onClick={() => void signInWithGoogle()}
-            className="w-full min-h-[48px] rounded-2xl bg-emerald-700 hover:bg-emerald-800 disabled:bg-zinc-200 disabled:text-zinc-500 px-5 py-3 text-sm font-semibold text-white flex items-center justify-center gap-2.5 shadow-xs transition-colors active:scale-[0.99]"
+            className="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-200 disabled:text-slate-400 text-xs sm:text-sm font-bold text-white flex items-center justify-center gap-2 shadow-sm shadow-emerald-600/20 transition-colors active:scale-[0.99] cursor-pointer"
           >
             <LogIn className="w-4 h-4 shrink-0" />
             <span>{authBusy ? 'Conectando...' : 'Iniciar sesión con Google'}</span>
           </button>
         )}
 
-        {/* Offline capability info */}
-        <div className="pt-4 border-t border-zinc-100 space-y-2.5 text-xs text-zinc-500">
-          <div className="flex items-start gap-2.5">
-            <CloudOff className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+        {/* Offline & security info */}
+        <div className="pt-4 border-t border-slate-100 space-y-2.5 text-xs text-slate-500">
+          <div className="flex items-start gap-2">
+            <CloudOff className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
             <p className="leading-relaxed">
               Una vez iniciada la sesión, la app se mantiene abierta incluso sin cobertura y
               sincroniza tus cambios automáticamente al volver a tener internet.
             </p>
           </div>
-          <div className="flex items-start gap-2.5">
-            <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+          <div className="flex items-start gap-2">
+            <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
             <p className="leading-relaxed">
               {AUTHORIZED_EMAILS.length > 0
                 ? 'Acceso restringido únicamente al propietario en la app y en Firebase.'

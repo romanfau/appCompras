@@ -1,10 +1,12 @@
-name: Deploy appCompras to GitHub Pages
+name: Deploy appCompras to GitHub Pages (Disabled)
 
 on:
-  push:
-    branches:
-      - main
-      - master
+  # Deshabilitado porque el repositorio es privado (GitHub Pages requiere repo público o plan Pro).
+  # Para reactivar despliegues automáticos en el futuro, descomenta las siguientes líneas:
+  # push:
+  #   branches:
+  #     - main
+  #     - master
   workflow_dispatch:
 
 permissions:

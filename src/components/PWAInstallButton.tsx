@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Download, Share, X } from 'lucide-react';
+import { Download, Share, Smartphone, X } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 
 interface PWAInstallButtonProps {
@@ -18,19 +18,19 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
 
   const baseClass =
     variant === 'primary'
-      ? 'bg-emerald-700 text-white hover:bg-emerald-800 shadow-xs'
-      : 'bg-zinc-100 text-zinc-800 hover:bg-zinc-200 border border-zinc-200/80';
+      ? 'bg-emerald-600 text-white hover:bg-emerald-500 shadow-xs'
+      : 'bg-slate-100 text-slate-800 hover:bg-slate-200 border border-slate-200';
 
   if (isInstallable) {
     return (
       <button
         type="button"
         onClick={() => void install()}
-        className={`inline-flex items-center justify-center gap-2 min-h-[44px] rounded-xl px-4 py-2 text-sm font-semibold transition-colors whitespace-nowrap shrink-0 ${baseClass} ${
+        className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${baseClass} ${
           fullWidth ? 'w-full' : ''
         }`}
       >
-        <Download className="w-4 h-4 shrink-0" />
+        <Download className="w-3.5 h-3.5 shrink-0" />
         <span>Instalar aplicación</span>
       </button>
     );
@@ -42,11 +42,11 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
         <button
           type="button"
           onClick={() => setShowIOSGuide(true)}
-          className={`inline-flex items-center justify-center gap-2 min-h-[44px] rounded-xl px-4 py-2 text-sm font-semibold transition-colors whitespace-nowrap shrink-0 ${baseClass} ${
+          className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${baseClass} ${
             fullWidth ? 'w-full' : ''
           }`}
         >
-          <Share className="w-4 h-4 shrink-0" />
+          <Share className="w-3.5 h-3.5 shrink-0" />
           <span>Instalar en iPhone / iPad</span>
         </button>
 
@@ -54,44 +54,48 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
           <div
             role="dialog"
             aria-modal="true"
-            className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/50 backdrop-blur-xs p-4"
+            className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
             onClick={() => setShowIOSGuide(false)}
           >
             <div
-              className="w-full max-w-sm rounded-2xl bg-white border border-zinc-200 p-6 shadow-xl"
+              className="bg-white w-full max-w-sm rounded-2xl border border-slate-200 shadow-2xl overflow-hidden animate-slide-up"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="flex items-center justify-between mb-3">
-                <h3 className="text-base font-bold text-zinc-900">
-                  Instalar appCompras en iOS
-                </h3>
+              <div className="px-4 py-3 bg-slate-900 text-white flex items-center justify-between">
+                <div className="flex items-center space-x-2">
+                  <Smartphone className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <h3 className="text-sm font-bold">Instalar appCompras en iOS</h3>
+                </div>
                 <button
                   type="button"
                   onClick={() => setShowIOSGuide(false)}
                   aria-label="Cerrar"
-                  className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100"
+                  className="text-slate-400 hover:text-white p-1 rounded-lg transition cursor-pointer"
                 >
-                  <X className="w-5 h-5" />
+                  <X className="w-4 h-4" />
                 </button>
               </div>
-              <ol className="space-y-2.5 text-sm text-zinc-600 list-decimal list-inside leading-relaxed">
-                <li>
-                  Pulsa el botón <strong>Compartir</strong> en la barra inferior de Safari.
-                </li>
-                <li>
-                  Desliza hacia abajo y elige <strong>Añadir a pantalla de inicio</strong>.
-                </li>
-                <li>
-                  Pulsa <strong>Añadir</strong> para abrir appCompras como app nativa y usarla sin cobertura.
-                </li>
-              </ol>
-              <button
-                type="button"
-                onClick={() => setShowIOSGuide(false)}
-                className="mt-5 w-full min-h-[44px] rounded-xl bg-zinc-900 text-white text-sm font-semibold hover:bg-zinc-800 transition-colors"
-              >
-                Entendido
-              </button>
+              <div className="p-4 space-y-4">
+                <ol className="space-y-2 text-xs sm:text-sm text-slate-600 list-decimal list-inside leading-relaxed">
+                  <li>
+                    Pulsa el botón <strong>Compartir</strong> en la barra inferior de Safari.
+                  </li>
+                  <li>
+                    Desliza hacia abajo y elige <strong>Añadir a pantalla de inicio</strong>.
+                  </li>
+                  <li>
+                    Pulsa <strong>Añadir</strong> para abrir appCompras como app nativa y usarla sin
+                    cobertura.
+                  </li>
+                </ol>
+                <button
+                  type="button"
+                  onClick={() => setShowIOSGuide(false)}
+                  className="w-full py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-xs transition cursor-pointer"
+                >
+                  Entendido
+                </button>
+              </div>
             </div>
           </div>
         )}

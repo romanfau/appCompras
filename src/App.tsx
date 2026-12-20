@@ -76,11 +76,20 @@ const AppShell: React.FC = () => {
   const [locationModalOpen, setLocationModalOpen] = useState(false);
   const [editingLocation, setEditingLocation] = useState<ShoppingList | null>(null);
 
-  // Sync browser tab title with environment and version
+  // Sync browser tab title with environment/version and remember last active URL for offline display
   useEffect(() => {
     document.title = isDevDatabase
-      ? `appCompras-dev v${APP_VERSION} — Listas de la compra`
-      : `appCompras v${APP_VERSION} — Listas de la compra`;
+      ? `appCompras-dev v${APP_VERSION} — Lista de la compra`
+      : `appCompras v${APP_VERSION} — Lista de la compra`;
+    try {
+      if (window.location?.origin && /^https?:\/\//i.test(window.location.origin)) {
+        const cleanPath =
+          window.location.pathname === '/' ? '' : window.location.pathname.replace(/\/$/, '');
+        localStorage.setItem('appCompras_last_url_v1', `${window.location.origin}${cleanPath}`);
+      }
+    } catch {
+      // Ignore storage quota or private-mode errors
+    }
   }, []);
 
   // If the currently viewed location gets deleted (once auth & lists are loaded), fall back cleanly to Todo
@@ -148,15 +157,6 @@ const AppShell: React.FC = () => {
 
   const isRestoringList = activeTab === 'list' && !activeList && (!authReady || isLoadingData);
 
-  const currentViewTitle =
-    activeTab === 'todo'
-      ? 'Todo'
-      : activeTab === 'favorites'
-        ? 'Favoritos'
-        : activeTab === 'settings'
-          ? 'Configuración'
-          : activeList?.name ?? (isRestoringList ? 'Cargando lista...' : 'Ubicaciones');
-
   const currentDefaultListForAdd =
     activeTab === 'list' && activeList ? activeList.id : null;
 
@@ -173,23 +173,25 @@ const AppShell: React.FC = () => {
   // While Firebase Auth restores the persisted IndexedDB session (online or offline), show a clean splash
   if (!authReady) {
     return (
-      <div className="min-h-screen bg-[#F7F8F7] text-[#141816] flex flex-col items-center justify-center gap-3 p-6">
-        <div className="w-12 h-12 rounded-2xl bg-emerald-700 text-white flex items-center justify-center shadow-sm">
+      <div className="min-h-screen bg-slate-50 text-slate-800 flex flex-col items-center justify-center gap-3 p-6">
+        <div className="w-12 h-12 rounded-2xl bg-slate-900 border border-slate-700 text-emerald-400 flex items-center justify-center shadow-md">
           <CheckSquare className="w-6 h-6 stroke-[2.25]" />
         </div>
         <div className="flex items-baseline gap-1.5">
           <span
-            className={`font-display text-lg font-extrabold tracking-tight text-zinc-900 ${
-              isDevDatabase ? 'bg-yellow-300 px-1.5 py-0.5 rounded-md' : ''
+            className={`font-display text-lg font-bold tracking-tight ${
+              isDevDatabase
+                ? 'bg-amber-100 text-amber-950 border border-amber-200/90 px-1.5 py-0.5 rounded-md'
+                : 'text-slate-900'
             }`}
           >
             {isDevDatabase ? 'appCompras-dev' : 'appCompras'}
           </span>
-          <span className="text-[11px] font-semibold text-zinc-400 tabular-nums">
+          <span className="text-[11px] font-semibold text-slate-400 tabular-nums">
             v{APP_VERSION}
           </span>
         </div>
-        <span className="text-xs text-zinc-500">Cargando sesión...</span>
+        <span className="text-xs text-slate-500">Cargando sesión...</span>
       </div>
     );
   }
@@ -204,148 +206,42 @@ const AppShell: React.FC = () => {
     );
   }
 
-  const renderTopMenuItems = () => (
-    <>
-      <button
-        type="button"
-        onClick={openTodo}
-        className={`inline-flex items-center gap-1.5 min-h-[38px] rounded-full px-3.5 py-1.5 text-sm font-semibold whitespace-nowrap shrink-0 transition-colors ${
-          activeTab === 'todo'
-            ? 'bg-emerald-50 text-emerald-900'
-            : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900'
-        }`}
-      >
-        <ListChecks
-          className={`w-4 h-4 shrink-0 ${
-            activeTab === 'todo' ? 'text-emerald-700' : 'text-zinc-400'
-          }`}
-        />
-        <span>Todo</span>
-        <span
-          className={`text-xs tabular-nums ${
-            activeTab === 'todo' ? 'text-emerald-700 font-semibold' : 'text-zinc-400'
-          }`}
-        >
-          {totalPendingCount}
-        </span>
-      </button>
-
-      {lists.map((loc) => {
-        const isSelected = activeTab === 'list' && selectedListId === loc.id;
-        const count = countByList.get(loc.id) ?? 0;
-        return (
-          <button
-            key={loc.id}
-            type="button"
-            onClick={() => openList(loc.id)}
-            aria-current={isSelected ? 'page' : undefined}
-            style={isSelected ? { backgroundColor: loc.color } : undefined}
-            className={`inline-flex items-center gap-2 min-h-[38px] rounded-full px-3.5 py-1.5 text-sm whitespace-nowrap shrink-0 transition-colors ${
-              isSelected
-                ? 'text-white font-semibold shadow-2xs'
-                : 'font-medium text-zinc-700 hover:bg-zinc-100 hover:text-zinc-900'
-            }`}
-          >
-            <span
-              className={`w-2.5 h-2.5 rounded-full shrink-0 ${isSelected ? 'bg-white/90' : ''}`}
-              style={isSelected ? undefined : { backgroundColor: loc.color }}
-            />
-            <span>{loc.name}</span>
-            <span
-              className={`text-xs tabular-nums ${
-                isSelected ? 'text-white/85 font-semibold' : 'text-zinc-400'
-              }`}
-            >
-              {count}
-            </span>
-          </button>
-        );
-      })}
-
-      <button
-        type="button"
-        onClick={() => {
-          setEditingLocation(null);
-          setLocationModalOpen(true);
-        }}
-        aria-label="Nueva ubicación"
-        title="Nueva ubicación"
-        className="inline-flex items-center justify-center min-h-[36px] min-w-[36px] rounded-full border border-dashed border-zinc-300 text-zinc-500 hover:text-emerald-700 hover:border-emerald-500 hover:bg-emerald-50/40 transition-colors shrink-0"
-      >
-        <Plus className="w-4 h-4" />
-      </button>
-
-      <span className="h-4 w-px bg-zinc-200 mx-0.5 shrink-0" aria-hidden="true" />
-
-      <button
-        type="button"
-        onClick={openFavorites}
-        className={`inline-flex items-center gap-1.5 min-h-[38px] rounded-full px-3.5 py-1.5 text-sm font-semibold whitespace-nowrap shrink-0 transition-colors ${
-          activeTab === 'favorites'
-            ? 'bg-amber-50 text-amber-950'
-            : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900'
-        }`}
-      >
-        <Star
-          className={`w-4 h-4 shrink-0 ${
-            activeTab === 'favorites' ? 'fill-amber-500 text-amber-500' : 'text-zinc-400'
-          }`}
-        />
-        <span>Favoritos</span>
-        <span
-          className={`text-xs tabular-nums ${
-            activeTab === 'favorites' ? 'text-amber-700 font-semibold' : 'text-zinc-400'
-          }`}
-        >
-          {favoritesCount}
-        </span>
-      </button>
-    </>
-  );
-
   return (
-    <div className="min-h-screen bg-[#F7F8F7] text-[#141816] flex flex-col">
+    <div className="min-h-screen bg-slate-50 text-slate-800 flex flex-col">
       {/* ================================================================= */}
-      {/* TOP NAVIGATION HEADER (Brand + Top Menus + Avatar & Settings Icon)*/}
+      {/* DARK TOP HEADER (appDespensa style — Avatar only, no gear icon)   */}
       {/* ================================================================= */}
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-zinc-200/80 pt-safe">
-        <div className="max-w-6xl mx-auto px-4 lg:px-8 h-14 lg:h-16 flex items-center justify-between gap-4">
+      <header className="sticky top-0 z-30 bg-slate-900 text-white shadow-md pt-safe">
+        <div className="max-w-7xl mx-auto px-3 sm:px-4 lg:px-6 py-2.5 sm:py-3 flex items-center justify-between gap-3">
           {/* Left: Brand Wordmark */}
           <button
             type="button"
             onClick={openTodo}
-            className="flex items-center gap-2.5 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 rounded-xl py-1"
+            className="flex items-center space-x-2.5 sm:space-x-3 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 rounded-xl cursor-pointer"
           >
-            <div className="w-8 h-8 rounded-xl bg-emerald-700 text-white flex items-center justify-center shrink-0">
-              <CheckSquare className="w-4.5 h-4.5 stroke-[2.25]" />
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 shrink-0">
+              <CheckSquare className="w-4.5 h-4.5 sm:w-5 sm:h-5 stroke-[2.25]" />
             </div>
             <span className="flex items-baseline gap-1.5">
               <span
-                className={`font-display text-lg font-extrabold tracking-tight text-zinc-900 ${
-                  isDevDatabase ? 'bg-yellow-300 px-1.5 py-0.5 rounded-md' : ''
+                className={`font-display text-base sm:text-lg font-bold tracking-tight leading-tight ${
+                  isDevDatabase
+                    ? 'bg-amber-100 text-amber-950 border border-amber-200/90 px-1.5 py-0.5 rounded-md'
+                    : 'text-white'
                 }`}
               >
                 {isDevDatabase ? 'appCompras-dev' : 'appCompras'}
               </span>
-              <span className="text-[11px] font-semibold text-zinc-400 tabular-nums">
+              <span className="text-[11px] font-semibold text-slate-400 tabular-nums">
                 v{APP_VERSION}
               </span>
             </span>
           </button>
 
-          {/* Center: Top Navigation Menu (Desktop >= lg) */}
-          <nav
-            aria-label="Navegación principal"
-            className="hidden lg:flex items-center gap-1.5 overflow-x-auto no-scrollbar min-w-0"
-          >
-            {renderTopMenuItems()}
-          </nav>
-
-          {/* Right: Connectivity + User Avatar (opens Settings) */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          {/* Right: Connectivity Status + User Avatar (opens Settings) */}
+          <div className="flex items-center space-x-2 shrink-0">
             <ConnectivityBadge compact onClick={() => setActiveTab('settings')} />
 
-            {/* User Avatar -> Settings */}
             <button
               type="button"
               disabled={authBusy}
@@ -353,8 +249,10 @@ const AppShell: React.FC = () => {
               title={`Configuración · ${user.displayName || 'Usuario'} (${user.email || ''})`}
               aria-label={`Configuración y cuenta de ${user.displayName || user.email || 'usuario'}`}
               aria-current={activeTab === 'settings' ? 'page' : undefined}
-              className={`min-h-[44px] min-w-[44px] -mr-1.5 flex items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 ${
-                activeTab === 'settings' ? 'bg-emerald-50' : 'hover:bg-zinc-100'
+              className={`flex items-center justify-center p-0.5 rounded-full transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
+                activeTab === 'settings'
+                  ? 'ring-2 ring-emerald-400'
+                  : 'hover:ring-2 hover:ring-emerald-400/60'
               }`}
             >
               {user.photoURL ? (
@@ -362,18 +260,10 @@ const AppShell: React.FC = () => {
                   src={user.photoURL}
                   alt={user.displayName ?? 'Usuario'}
                   referrerPolicy="no-referrer"
-                  className={`w-8 h-8 rounded-full object-cover ${
-                    activeTab === 'settings'
-                      ? 'ring-2 ring-emerald-700 ring-offset-1'
-                      : 'border border-zinc-200'
-                  }`}
+                  className="w-7 h-7 sm:w-8 sm:h-8 rounded-full border border-emerald-500/60 object-cover"
                 />
               ) : (
-                <span
-                  className={`w-8 h-8 rounded-full bg-emerald-700 text-white text-xs font-bold flex items-center justify-center ${
-                    activeTab === 'settings' ? 'ring-2 ring-emerald-700 ring-offset-1' : ''
-                  }`}
-                >
+                <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-slate-700 text-emerald-400 text-xs font-bold flex items-center justify-center border border-slate-600">
                   {userInitials}
                 </span>
               )}
@@ -390,7 +280,7 @@ const AppShell: React.FC = () => {
         <div
           role="status"
           aria-live="polite"
-          className="bg-amber-50 border-b border-amber-200/90 px-4 py-2.5 text-xs text-amber-900 flex flex-wrap items-center justify-center gap-2.5"
+          className="bg-amber-50 border-b border-amber-200/90 px-4 py-2 text-xs text-amber-900 flex flex-wrap items-center justify-center gap-2.5"
         >
           <RefreshCw className="w-3.5 h-3.5 shrink-0 text-amber-700 animate-spin" />
           <span>
@@ -400,51 +290,124 @@ const AppShell: React.FC = () => {
           <button
             type="button"
             onClick={retryConnection}
-            className="rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100 transition-colors"
+            className="rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100 transition-colors cursor-pointer"
           >
             Reintentar ahora
           </button>
         </div>
       )}
 
-      {/* Mobile / Tablet Top Menu Bar (below header, scrollable in normal flow to respect 15% sticky cap) */}
-      <nav
-        aria-label="Navegación principal móvil"
-        className="lg:hidden bg-white border-b border-zinc-200/70 px-4 py-2 overflow-x-auto no-scrollbar"
-      >
-        <div className="flex items-center gap-1.5 w-max">{renderTopMenuItems()}</div>
-      </nav>
-
       {/* ================================================================= */}
-      {/* MAIN WORKSPACE                                                    */}
+      {/* MAIN WORKSPACE (appDespensa Compras compact rhythm)               */}
       {/* ================================================================= */}
-      <main className="flex-1 w-full max-w-6xl mx-auto px-4 lg:px-8 pt-5 pb-28 lg:py-7">
-        {/* Contextual View Header + Primary Action CTA */}
-        <div className="flex items-center justify-between gap-4 mb-5">
-          <div className="flex items-center gap-2.5 min-w-0">
-            {activeTab === 'list' && activeList && (
+      <main className="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-4 lg:px-6 pt-3 sm:pt-4 pb-24 sm:pb-8 space-y-2.5 sm:space-y-3">
+        {/* Compact Sub-navigation Card: Todo, Real Locations, + Location, Favoritos & + Añadir */}
+        <nav
+          aria-label="Navegación de listas"
+          className="bg-white p-2 rounded-xl border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-2"
+        >
+          <div className="flex items-center space-x-1.5 overflow-x-auto pb-0.5 no-scrollbar flex-1 min-w-[200px]">
+            {/* Todo */}
+            <button
+              type="button"
+              onClick={openTodo}
+              className={`inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full border text-xs font-semibold shrink-0 transition cursor-pointer ${
+                activeTab === 'todo'
+                  ? 'bg-slate-900 text-white border-slate-900 shadow-2xs'
+                  : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200/70'
+              }`}
+            >
+              <ListChecks className="w-3.5 h-3.5 shrink-0" />
+              <span>Todo</span>
               <span
-                className="w-3.5 h-3.5 rounded-full shrink-0"
-                style={{ backgroundColor: activeList.color }}
+                className={`px-1.5 rounded-full text-[10px] font-bold tabular-nums ${
+                  activeTab === 'todo'
+                    ? 'bg-white/20 text-white'
+                    : 'bg-white text-slate-600'
+                }`}
+              >
+                {totalPendingCount}
+              </span>
+            </button>
+
+            {/* Real Locations */}
+            {lists.map((loc) => {
+              const isSelected = activeTab === 'list' && selectedListId === loc.id;
+              const count = countByList.get(loc.id) ?? 0;
+              return (
+                <button
+                  key={loc.id}
+                  type="button"
+                  onClick={() => openList(loc.id)}
+                  aria-current={isSelected ? 'page' : undefined}
+                  style={
+                    isSelected
+                      ? { backgroundColor: loc.color, color: '#ffffff', borderColor: loc.color }
+                      : {
+                          backgroundColor: `${loc.color}14`,
+                          color: loc.color,
+                          borderColor: `${loc.color}3D`,
+                        }
+                  }
+                  className={`inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full border text-xs font-semibold shrink-0 transition cursor-pointer ${
+                    isSelected ? 'shadow-2xs' : 'hover:brightness-95'
+                  }`}
+                >
+                  <span
+                    className="w-2 h-2 rounded-full shrink-0"
+                    style={{ backgroundColor: isSelected ? '#ffffff' : loc.color }}
+                  />
+                  <span>{loc.name}</span>
+                  <span
+                    className="px-1.5 rounded-full text-[10px] font-bold tabular-nums"
+                    style={
+                      isSelected
+                        ? { backgroundColor: 'rgba(255,255,255,0.22)', color: '#ffffff' }
+                        : { backgroundColor: 'rgba(255,255,255,0.88)', color: loc.color }
+                    }
+                  >
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
+
+            {/* Favorites */}
+            <button
+              type="button"
+              onClick={openFavorites}
+              className={`inline-flex items-center space-x-1 px-2.5 py-1 rounded-full border text-xs font-semibold shrink-0 transition cursor-pointer ${
+                activeTab === 'favorites'
+                  ? 'bg-amber-500 text-white border-amber-500 shadow-2xs'
+                  : 'bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100'
+              }`}
+            >
+              <Star
+                className={`w-3.5 h-3.5 shrink-0 ${
+                  activeTab === 'favorites' ? 'fill-white text-white' : 'text-amber-500'
+                }`}
               />
-            )}
-            <h1 className="font-display text-xl lg:text-2xl font-bold tracking-tight text-zinc-900 truncate">
-              {currentViewTitle}
-            </h1>
+              <span>Favoritos</span>
+              <span className="text-[10px] font-bold tabular-nums opacity-90">
+                ({favoritesCount})
+              </span>
+            </button>
           </div>
 
+          {/* Primary Add Product Button right inside sub-navigation card */}
           {activeTab !== 'settings' && (
             <button
               type="button"
               onClick={() => handleOpenAdd(currentDefaultListForAdd)}
-              className="hidden sm:inline-flex items-center gap-1.5 min-h-[42px] rounded-xl bg-emerald-700 hover:bg-emerald-800 px-4 py-2 text-sm font-semibold text-white shadow-2xs transition-colors whitespace-nowrap shrink-0"
+              className="px-3 py-1.5 text-xs font-bold rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white flex items-center space-x-1.5 shadow-xs transition shrink-0 cursor-pointer"
             >
-              <Plus className="w-4 h-4" />
+              <Plus className="w-3.5 h-3.5" />
               <span>Añadir producto</span>
             </button>
           )}
-        </div>
+        </nav>
 
+        {/* Active View Content */}
         {activeTab === 'todo' && (
           <ShoppingListView
             activeListId={null}
@@ -468,19 +431,28 @@ const AppShell: React.FC = () => {
         )}
 
         {isRestoringList && (
-          <div className="space-y-2.5 pt-2">
+          <div className="bg-white rounded-xl border border-slate-200 shadow-xs divide-y divide-slate-100 overflow-hidden">
             {[1, 2, 3, 4].map((i) => (
-              <div
-                key={i}
-                className="h-14 rounded-2xl bg-zinc-100 animate-pulse border border-zinc-200/50"
-              />
+              <div key={i} className="px-4 py-3.5 flex items-center space-x-3 animate-pulse">
+                <div className="w-5 h-5 rounded-full bg-slate-200" />
+                <div className="h-3.5 w-40 rounded bg-slate-200" />
+              </div>
             ))}
           </div>
         )}
 
         {activeTab === 'favorites' && <FavoritesView onOpenAdd={handleOpenAdd} />}
 
-        {activeTab === 'settings' && <SettingsView />}
+        {activeTab === 'settings' && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-2 pt-1">
+              <h1 className="font-display text-base sm:text-lg font-bold tracking-tight text-slate-900">
+                Configuración
+              </h1>
+            </div>
+            <SettingsView />
+          </div>
+        )}
       </main>
 
       {/* ================================================================= */}
@@ -490,9 +462,9 @@ const AppShell: React.FC = () => {
         <button
           type="button"
           onClick={() => handleOpenAdd(currentDefaultListForAdd)}
-          className="sm:hidden fixed right-4 bottom-6 z-30 inline-flex items-center gap-2 h-12 rounded-2xl bg-emerald-700 hover:bg-emerald-800 active:scale-95 text-white px-5 text-sm font-semibold shadow-lg shadow-emerald-950/20 transition-transform"
+          className="sm:hidden fixed right-4 bottom-5 z-30 inline-flex items-center gap-1.5 h-11 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white px-4 text-xs font-bold shadow-lg shadow-slate-900/20 transition-transform cursor-pointer"
         >
-          <Plus className="w-5 h-5" />
+          <Plus className="w-4 h-4" />
           <span>Añadir</span>
         </button>
       )}

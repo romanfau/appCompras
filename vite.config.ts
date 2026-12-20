@@ -19,9 +19,9 @@ function resolveAppVersion(): string {
   try {
     const pkgRaw = fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf8');
     const pkg = JSON.parse(pkgRaw) as { version?: string };
-    return pkg.version && pkg.version !== '0.0.0' ? pkg.version : '1.0.18';
+    return pkg.version && pkg.version !== '0.0.0' ? pkg.version : '1.0.25';
   } catch {
-    return '1.0.18';
+    return '1.0.25';
   }
 }
 
@@ -44,12 +44,12 @@ export default defineConfig(({command}) => {
         manifest: {
           id: base,
           name: isDevServe
-            ? `appCompras-dev v${appVersion} — Listas de la compra`
-            : `appCompras v${appVersion} — Listas de la compra`,
+            ? `appCompras-dev v${appVersion} — Lista de la compra`
+            : `appCompras v${appVersion} — Lista de la compra`,
           short_name: isDevServe ? 'appCompras-dev' : 'appCompras',
           description: 'Listas de la compra por ubicaciones con favoritos, historial inteligente y soporte offline.',
-          theme_color: '#15803d',
-          background_color: '#f7f8f7',
+          theme_color: '#0f172a',
+          background_color: '#f8fafc',
           display: 'standalone',
           orientation: 'portrait-primary',
           start_url: base,

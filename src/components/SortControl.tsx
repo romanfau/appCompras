@@ -13,30 +13,34 @@ export function SortControl<T extends SortMode | HistorySortMode>({
   value,
   onChange,
   includeLastChecked = false,
-  compact = false,
 }: SortControlProps<T>) {
-  const options: Array<{ key: HistorySortMode; label: string; shortLabel: string; icon: React.ReactNode }> = [
+  const options: Array<{
+    key: HistorySortMode;
+    label: string;
+    title: string;
+    icon: React.ReactNode;
+  }> = [
     ...(includeLastChecked
       ? [
           {
             key: 'lastCheckedAt' as const,
-            label: 'Último tachado',
-            shortLabel: 'Tachado',
-            icon: <History className="w-3.5 h-3.5 shrink-0" />,
+            label: 'Tachado',
+            title: 'Ordenar por último tachado',
+            icon: <History className="w-3 h-3 shrink-0" />,
           },
         ]
       : []),
     {
       key: 'updatedAt',
-      label: 'Última modificación',
-      shortLabel: 'Recientes',
-      icon: <Clock className="w-3.5 h-3.5 shrink-0" />,
+      label: 'Recientes',
+      title: 'Ordenar por última modificación',
+      icon: <Clock className="w-3 h-3 shrink-0" />,
     },
     {
       key: 'alpha',
-      label: 'Alfabético (A–Z)',
-      shortLabel: 'A–Z',
-      icon: <ArrowDownAZ className="w-3.5 h-3.5 shrink-0" />,
+      label: 'A–Z',
+      title: 'Ordenar alfabéticamente (A–Z)',
+      icon: <ArrowDownAZ className="w-3 h-3 shrink-0" />,
     },
   ];
 
@@ -44,7 +48,7 @@ export function SortControl<T extends SortMode | HistorySortMode>({
     <div
       role="group"
       aria-label="Ordenar elementos"
-      className="inline-flex items-center gap-0.5 rounded-xl bg-zinc-100 p-1 border border-zinc-200/70"
+      className="inline-flex items-center p-0.5 rounded-lg bg-slate-100 border border-slate-200/90 shrink-0"
     >
       {options.map((opt) => {
         const active = value === opt.key;
@@ -52,15 +56,17 @@ export function SortControl<T extends SortMode | HistorySortMode>({
           <button
             key={opt.key}
             type="button"
+            title={opt.title}
+            aria-pressed={active}
             onClick={() => onChange(opt.key as T)}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-all min-h-[34px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 ${
+            className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] whitespace-nowrap transition-all cursor-pointer ${
               active
-                ? 'bg-white text-zinc-900 shadow-xs'
-                : 'text-zinc-600 hover:text-zinc-900'
+                ? 'bg-white text-slate-900 font-bold shadow-2xs'
+                : 'text-slate-500 hover:text-slate-800 font-medium'
             }`}
           >
-            {opt.icon}
-            <span>{compact ? opt.shortLabel : opt.label}</span>
+            <span className={active ? 'text-emerald-600' : 'text-slate-400'}>{opt.icon}</span>
+            <span>{opt.label}</span>
           </button>
         );
       })}
