@@ -45,9 +45,9 @@ function resolveAppVersion(): string {
   try {
     const pkgRaw = fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf8');
     const pkg = JSON.parse(pkgRaw) as { version?: string };
-    return pkg.version && pkg.version !== '0.0.0' ? pkg.version : '1.0.35';
+    return pkg.version && pkg.version !== '0.0.0' ? pkg.version : '1.0.36';
   } catch {
-    return '1.0.35';
+    return '1.0.36';
   }
 }
 
@@ -126,7 +126,9 @@ export default defineConfig(({command}) => {
         includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         manifest: {
           id: base,
-          name: isDevServe ? identity.devAppName : identity.appName,
+          name: isDevServe
+            ? `${identity.devAppName} — ${identity.titleSubtitle}`
+            : `${identity.appName} — ${identity.titleSubtitle}`,
           short_name: isDevServe ? identity.devShortName : identity.shortName,
           description: identity.manifestDescription,
           theme_color: identity.theme.themeColor,
