@@ -5,7 +5,11 @@ import { isDevDatabase } from '../firebase/config';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { useAppCore } from '../store/useAppCore';
 
-export const LoginView: React.FC = () => {
+interface LoginViewProps {
+  brandIcon?: React.ReactNode;
+}
+
+export const LoginView: React.FC<LoginViewProps> = ({ brandIcon }) => {
   const { authBusy, authError, isFirebaseConfigured, signInWithGoogle, clearAuthError } =
     useAppCore();
   const isOnline = useOnlineStatus();
@@ -32,21 +36,25 @@ export const LoginView: React.FC = () => {
         {/* Brand */}
         <div className="flex flex-col items-center text-center space-y-3">
           <div className="w-13 h-13 rounded-2xl bg-accent-500/10 border border-accent-500/30 text-accent-600 flex items-center justify-center shadow-inner">
-            <CheckSquare className="w-6 h-6 stroke-[2.25]" />
+            {brandIcon ?? <CheckSquare className="w-6 h-6 stroke-[2.25]" />}
           </div>
           <div>
-            <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-slate-900 flex items-baseline justify-center gap-2">
+            <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-slate-900 flex items-center justify-center">
               <span
-                className={
+                className={`inline-flex items-baseline gap-2 ${
                   isDevDatabase
-                    ? 'bg-amber-100 text-amber-950 border border-amber-200/90 px-2 py-0.5 rounded-md'
+                    ? 'bg-accent-100 text-accent-950 border border-accent-200/90 px-2.5 py-0.5 rounded-md'
                     : ''
-                }
+                }`}
               >
-                {displayName}
-              </span>
-              <span className="text-xs font-semibold text-slate-400 tabular-nums">
-                v{APP_CONFIG.version}
+                <span>{displayName}</span>
+                <span
+                  className={`text-xs font-semibold tabular-nums ${
+                    isDevDatabase ? 'text-accent-700' : 'text-slate-400'
+                  }`}
+                >
+                  v{APP_CONFIG.version}
+                </span>
               </span>
             </h1>
             <p className="mt-1.5 text-xs sm:text-sm text-slate-600 leading-relaxed">{subtitle}</p>

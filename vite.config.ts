@@ -45,9 +45,9 @@ function resolveAppVersion(): string {
   try {
     const pkgRaw = fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf8');
     const pkg = JSON.parse(pkgRaw) as { version?: string };
-    return pkg.version && pkg.version !== '0.0.0' ? pkg.version : '1.0.31';
+    return pkg.version && pkg.version !== '0.0.0' ? pkg.version : '1.0.35';
   } catch {
-    return '1.0.31';
+    return '1.0.35';
   }
 }
 
@@ -96,14 +96,37 @@ export default defineConfig(({command}) => {
             );
         },
       },
+      {
+        name: 'emit-version-json',
+        configureServer(server) {
+          server.middlewares.use((req, res, next) => {
+            const urlPath = (req.url ?? '').split('?')[0];
+            if (urlPath === '/version.json' || urlPath.endsWith('/version.json')) {
+              res.setHeader('Content-Type', 'application/json; charset=utf-8');
+              res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+              res.end(JSON.stringify({ version: appVersion, buildId: 'dev' }));
+              return;
+            }
+            next();
+          });
+        },
+        closeBundle(error?: Error): void {
+          if (error) return;
+          const distDir = path.resolve(__dirname, 'dist');
+          if (fs.existsSync(distDir)) {
+            fs.writeFileSync(
+              path.join(distDir, 'version.json'),
+              JSON.stringify({ version: appVersion, buildId: String(Date.now()) })
+            );
+          }
+        },
+      },
       VitePWA({
         registerType: 'prompt',
         includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         manifest: {
           id: base,
-          name: isDevServe
-            ? `${identity.devAppName} v${appVersion} — ${identity.titleSubtitle}`
-            : `${identity.appName} v${appVersion} — ${identity.titleSubtitle}`,
+          name: isDevServe ? identity.devAppName : identity.appName,
           short_name: isDevServe ? identity.devShortName : identity.shortName,
           description: identity.manifestDescription,
           theme_color: identity.theme.themeColor,
@@ -115,19 +138,19 @@ export default defineConfig(({command}) => {
           lang: identity.lang,
           icons: [
             {
-              src: 'pwa-192x192.png',
+              src: `${base}pwa-192x192.png`,
               sizes: '192x192',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: 'pwa-512x512.png',
+              src: `${base}pwa-512x512.png`,
               sizes: '512x512',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: 'pwa-maskable-512x512.png',
+              src: `${base}pwa-maskable-512x512.png`,
               sizes: '512x512',
               type: 'image/png',
               purpose: 'maskable',
@@ -135,9 +158,16 @@ export default defineConfig(({command}) => {
           ],
         },
         workbox: {
+          cleanupOutdatedCaches: true,
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          globIgnores: ['**/version.json'],
+          navigateFallbackDenylist: [/^\/version\.json/],
           runtimeCaching: [
+            {
+              urlPattern: /\/version\.json(\?.*)?$/i,
+              handler: 'NetworkOnly',
+            },
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
               handler: 'CacheFirst',

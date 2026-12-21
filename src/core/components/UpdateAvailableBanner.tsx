@@ -7,7 +7,8 @@ import { usePWAUpdate } from '../hooks/usePWAUpdate';
  * newer deployed version and is waiting for the user to activate it.
  */
 export const UpdateAvailableBanner: React.FC = () => {
-  const { updateAvailable, dismissed, updating, applyUpdate, dismissUpdate } = usePWAUpdate();
+  const { updateAvailable, availableVersion, dismissed, updating, applyUpdate, dismissUpdate } =
+    usePWAUpdate();
 
   if (!updateAvailable || dismissed) return null;
 
@@ -21,7 +22,11 @@ export const UpdateAvailableBanner: React.FC = () => {
         <div className="inline-flex items-center gap-1.5">
           <Sparkles className="w-3.5 h-3.5 text-accent-600 shrink-0" />
           <span>
-            <strong>Nueva versión disponible</strong> — recarga para aplicar la actualización.
+            <strong>
+              Nueva versión disponible
+              {availableVersion ? ` (v${availableVersion})` : ''}
+            </strong>{' '}
+            — recarga para aplicar la actualización.
           </span>
         </div>
 

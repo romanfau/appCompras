@@ -158,3 +158,41 @@ test('app.identity.json accentPreset is valid and all accent theme palettes defi
     }
   }
 });
+
+test('firebase.json disables caching on root "/", index.html, sw.js, and version.json', () => {
+  const firebaseJson = readJson<{
+    hosting: {
+      headers: Array<{ source: string; headers: Array<{ key: string; value: string }> }>;
+    };
+  }>('firebase.json');
+
+  const noCacheSources = firebaseJson.hosting.headers
+    .filter((entry) =>
+      entry.headers.some(
+        (h) => h.key.toLowerCase() === 'cache-control' && h.value.includes('no-store')
+      )
+    )
+    .map((entry) => entry.source);
+
+  assert.ok(
+    noCacheSources.includes('/'),
+    'firebase.json must explicitly set no-store Cache-Control on "/" so Firebase Hosting CDN does not cache the root HTML'
+  );
+  assert.ok(
+    noCacheSources.some(
+      (src) =>
+        src.includes('index.html') && src.includes('sw.js') && src.includes('version.json')
+    ),
+    'firebase.json must disable caching on index.html, sw.js, and version.json'
+  );
+});
+
+test('PWA manifest.name stays stable without version numbers to preserve desktop shortcut names and icons', () => {
+  const viteConfigText = fs.readFileSync(path.join(ROOT, 'vite.config.ts'), 'utf8');
+  const manifestMatch = viteConfigText.match(/manifest:\s*\{[\s\S]*?icons:/);
+  assert.ok(manifestMatch, 'vite.config.ts must define VitePWA manifest block');
+  assert.ok(
+    !manifestMatch[0].includes('appVersion'),
+    'PWA manifest.name/short_name must never include appVersion so OS shortcuts and icons stay intact across updates'
+  );
+});
