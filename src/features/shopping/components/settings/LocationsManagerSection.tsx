@@ -1,10 +1,17 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, Check, Pencil, Plus, Trash2 } from 'lucide-react';
 import { ConfirmDialog } from '../../../../core/components/ConfirmDialog';
+import { SettingsSection } from '../../../../core/components/settings/CoreSettingsLayout';
 import { FIELD_LIMITS, LOCATION_COLORS, type ShoppingList } from '../../types/shopping';
 import { useShoppingStore } from '../../store/useShoppingStore';
 
-export const LocationsManagerSection: React.FC = () => {
+interface LocationsManagerSectionProps {
+  sectionNumber?: number;
+}
+
+export const LocationsManagerSection: React.FC<LocationsManagerSectionProps> = ({
+  sectionNumber,
+}) => {
   const { lists, entries, createList, updateList, reorderList, deleteList } = useShoppingStore();
 
   const [newLocName, setNewLocName] = useState('');
@@ -34,15 +41,12 @@ export const LocationsManagerSection: React.FC = () => {
   };
 
   return (
-    <section aria-labelledby="settings-locations-heading" className="space-y-2.5">
-      <div>
-        <h2 id="settings-locations-heading" className="text-sm sm:text-base font-bold text-slate-900">
-          2. Gestión de Ubicaciones (Listas)
-        </h2>
-        <p className="text-xs text-slate-500 mt-0.5">
-          Crea, renombra, asigna color, reordena o elimina tus listas reales.
-        </p>
-      </div>
+    <SettingsSection
+      id="settings-locations-heading"
+      number={sectionNumber}
+      title="Gestión de Ubicaciones (Listas)"
+      subtitle="Crea, renombra, asigna color, reordena o elimina tus listas reales."
+    >
 
       <div className="rounded-xl bg-white border border-slate-200 shadow-xs overflow-hidden">
         <ul className="divide-y divide-slate-100">
@@ -238,6 +242,6 @@ export const LocationsManagerSection: React.FC = () => {
           await deleteList(id);
         }}
       />
-    </section>
+    </SettingsSection>
   );
 };

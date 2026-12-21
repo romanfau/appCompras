@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Check, LogOut, Palette, RefreshCw, RotateCcw, Smartphone, Wifi, WifiOff, X } from 'lucide-react';
-import { APP_CONFIG, getAccessModeSummary } from '../../config/appConfig';
+import { APP_CONFIG, getAccessModeSummary, getAppBranding } from '../../config/appConfig';
 import {
   firebaseProjectId,
   firestoreDatabaseId,
@@ -17,23 +17,28 @@ import { ConfirmDialog } from '../ConfirmDialog';
 import { PWAInstallButton } from '../PWAInstallButton';
 
 interface AccountAndSystemCardProps {
+  /** Optional 1-based section number (defaults to 1). */
+  sectionNumber?: number;
   /** Optional list of domain Firestore collection names to display in the system strip. */
   collections?: readonly string[];
 }
 
 /**
- * Reusable template card: Account identity, network/PWA/IndexedDB status,
- * new-version update trigger, active URL (persisted for offline), Firebase
- * project & DB separation details, multi-user allowlist display, and PWA install.
+ * Reusable template card: Account identity, app name/version/description,
+ * network/PWA/IndexedDB status, new-version update trigger, active URL
+ * (persisted for offline), Firebase project & DB separation details,
+ * multi-user allowlist display, accent color selector, and PWA install.
  */
 export const AccountAndSystemCard: React.FC<AccountAndSystemCardProps> = ({
+  sectionNumber = 1,
   collections = [],
 }) => {
   const { user, authBusy, authError, hasPendingWrites, signOut, clearAuthError, pushToast } =
     useAppCore();
   const isOnline = useOnlineStatus();
   const { isInstalled, swStatus } = usePWAInstall();
-  const { updateAvailable, checking, updating, applyUpdate, checkForUpdate } = usePWAUpdate();
+  const { updateAvailable, availableVersion, checking, updating, applyUpdate, checkForUpdate } =
+    usePWAUpdate();
   const {
     preset: activeAccentPreset,
     isCustom: isCustomAccent,
@@ -53,6 +58,7 @@ export const AccountAndSystemCard: React.FC<AccountAndSystemCardProps> = ({
 
   const currentAppUrl = getDisplayAppUrl(isOnline);
   const accessMode = getAccessModeSummary();
+  const { displayName } = getAppBranding(isDevDatabase);
 
   const userInitials = (user?.displayName || user?.email || 'U')
     .split(/\s+/)
@@ -84,7 +90,7 @@ export const AccountAndSystemCard: React.FC<AccountAndSystemCardProps> = ({
     <section aria-labelledby="settings-auth-heading" className="space-y-2.5">
       <div>
         <h2 id="settings-auth-heading" className="text-sm sm:text-base font-bold text-slate-900">
-          1. Cuenta, Sincronización y Aplicación
+          {sectionNumber}. Cuenta, Sincronización y Aplicación
         </h2>
         <p className="text-xs text-slate-500 mt-0.5">
           Acceso con Google, estado de la PWA y detalles del proyecto Firebase.
@@ -150,25 +156,44 @@ export const AccountAndSystemCard: React.FC<AccountAndSystemCardProps> = ({
           </div>
         </div>
 
-        {/* App & Connectivity Display Strip */}
-        <dl className="px-4 py-3.5 border-t border-slate-100 grid grid-cols-2 lg:grid-cols-4 gap-x-5 gap-y-3.5">
-          <div>
-            <dt className="text-[11px] text-slate-500">Versión</dt>
-            <dd className="mt-0.5 font-display text-base font-bold tracking-tight text-slate-900 tabular-nums">
-              v{APP_CONFIG.version}
-            </dd>
-            <p className="text-[11px] text-slate-500 mt-0.5">
-              {isDevDatabase ? 'Entorno de desarrollo' : 'Entorno de producción'}
+        {/* App Identity: Name, Version, Manifest Description & Update Trigger */}
+        <div className="px-4 py-3.5 border-t border-slate-100 flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+          <div className="min-w-0 space-y-1">
+            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+              <span className="font-display text-sm sm:text-base font-bold tracking-tight text-slate-900">
+                {displayName}
+              </span>
+              <span className="font-display text-xs font-bold text-accent-700 tabular-nums">
+                v{APP_CONFIG.version}
+              </span>
+              <span aria-hidden="true" className="text-slate-300 text-xs select-none">
+                ·
+              </span>
+              <span className="text-[11px] text-slate-500">
+                {isDevDatabase ? 'Entorno de desarrollo' : 'Entorno de producción'}
+              </span>
+            </div>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              {APP_CONFIG.manifestDescription}
             </p>
+          </div>
+
+          <div className="shrink-0">
             {updateAvailable ? (
               <button
                 type="button"
                 disabled={updating}
                 onClick={() => void applyUpdate()}
-                className="mt-1.5 inline-flex items-center gap-1 rounded-md bg-accent-600 hover:bg-accent-500 px-2 py-0.5 text-[11px] font-bold text-white transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-accent-600 hover:bg-accent-500 px-3 py-1.5 text-xs font-bold text-white shadow-2xs transition-colors whitespace-nowrap cursor-pointer"
               >
-                <RefreshCw className={`w-3 h-3 ${updating ? 'animate-spin' : ''}`} />
-                <span>{updating ? 'Actualizando...' : 'Actualizar ahora'}</span>
+                <RefreshCw className={`w-3.5 h-3.5 ${updating ? 'animate-spin' : ''}`} />
+                <span>
+                  {updating
+                    ? 'Actualizando...'
+                    : availableVersion
+                      ? `Actualizar a v${availableVersion}`
+                      : 'Actualizar ahora'}
+                </span>
               </button>
             ) : (
               isOnline && (
@@ -176,14 +201,18 @@ export const AccountAndSystemCard: React.FC<AccountAndSystemCardProps> = ({
                   type="button"
                   disabled={checking}
                   onClick={() => void handleManualUpdateCheck()}
-                  className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-accent-700 hover:text-accent-600 disabled:text-slate-400 transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:text-slate-400 px-3 py-1.5 text-xs font-semibold text-accent-700 transition-colors whitespace-nowrap cursor-pointer"
                 >
-                  <RefreshCw className={`w-3 h-3 ${checking ? 'animate-spin' : ''}`} />
+                  <RefreshCw className={`w-3.5 h-3.5 ${checking ? 'animate-spin' : ''}`} />
                   <span>{checking ? 'Comprobando...' : 'Buscar actualización'}</span>
                 </button>
               )
             )}
           </div>
+        </div>
+
+        {/* Connectivity & Runtime Display Strip */}
+        <dl className="px-4 py-3.5 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-3 gap-x-5 gap-y-3.5">
 
           <div>
             <dt className="text-[11px] text-slate-500">Estado de red</dt>
@@ -371,7 +400,7 @@ export const AccountAndSystemCard: React.FC<AccountAndSystemCardProps> = ({
         title="¿Cerrar sesión ahora?"
         description={
           !isOnline
-            ? 'Ahora mismo estás sin conexión. Si cierras sesión necesitarás conexión a internet para volver a iniciar sesión y entrar en tus listas.'
+            ? 'Ahora mismo estás sin conexión. Si cierras sesión necesitarás conexión a internet para volver a iniciar sesión y entrar en tus datos.'
             : 'Hay cambios pendientes de sincronizarse con Firebase. Espera unos segundos o confirma si quieres cerrar sesión igualmente.'
         }
         confirmLabel="Cerrar sesión"

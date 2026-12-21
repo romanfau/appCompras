@@ -18,7 +18,9 @@ interface PendingJsonImport {
 }
 
 export interface BackupAndDevToolsCardProps {
-  /** Section heading (defaults to "4. Otros ajustes y mantenimiento"). */
+  /** Optional 1-based section number automatically assigned by CoreSettingsLayout. */
+  sectionNumber?: number;
+  /** Section heading without leading number (defaults to "Otros ajustes y mantenimiento"). */
   sectionTitle?: string;
   /** Short domain description for JSON backup export/import. */
   backupDescription?: string;
@@ -46,7 +48,8 @@ export interface BackupAndDevToolsCardProps {
  * copy + optional dev-only sample data loader.
  */
 export const BackupAndDevToolsCard: React.FC<BackupAndDevToolsCardProps> = ({
-  sectionTitle = '4. Otros ajustes y mantenimiento',
+  sectionNumber,
+  sectionTitle = 'Otros ajustes y mantenimiento',
   backupDescription = 'Exporta o restaura tus datos en formato JSON.',
   exportBackupJson,
   inspectBackupJson,
@@ -119,7 +122,7 @@ export const BackupAndDevToolsCard: React.FC<BackupAndDevToolsCardProps> = ({
     <section aria-labelledby="settings-other-heading" className="space-y-2.5">
       <div>
         <h2 id="settings-other-heading" className="text-sm sm:text-base font-bold text-slate-900">
-          {sectionTitle}
+          {typeof sectionNumber === 'number' ? `${sectionNumber}. ${sectionTitle}` : sectionTitle}
         </h2>
         <p className="text-xs text-slate-500 mt-0.5">
           {isDevDatabase

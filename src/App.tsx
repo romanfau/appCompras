@@ -309,16 +309,7 @@ const ShoppingWorkspace: React.FC = () => {
 
       {activeTab === 'favorites' && <FavoritesView onOpenAdd={handleOpenAdd} />}
 
-      {activeTab === 'settings' && (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between gap-2 pt-1">
-            <h1 className="font-display text-base sm:text-lg font-bold tracking-tight text-slate-900">
-              Configuración
-            </h1>
-          </div>
-          <SettingsView />
-        </div>
-      )}
+      {activeTab === 'settings' && <SettingsView />}
     </CoreLayout>
   );
 };

@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Pencil, Search, Star, Trash2, X } from 'lucide-react';
 import { ConfirmDialog } from '../../../../core/components/ConfirmDialog';
+import { SettingsSection } from '../../../../core/components/settings/CoreSettingsLayout';
 import {
   FIELD_LIMITS,
   type CatalogProduct,
@@ -12,7 +13,11 @@ import { compareAlphaEs, formatRelativeTimeEs, normalizeProductName } from '../.
 import { getSavedSort, saveSort } from '../../utils/sortPrefs';
 import { SortControl } from '../SortControl';
 
-export const CatalogManagerSection: React.FC = () => {
+interface CatalogManagerSectionProps {
+  sectionNumber?: number;
+}
+
+export const CatalogManagerSection: React.FC<CatalogManagerSectionProps> = ({ sectionNumber }) => {
   const {
     lists,
     products,
@@ -52,16 +57,12 @@ export const CatalogManagerSection: React.FC = () => {
   }, [products, catalogSearch, catalogSort]);
 
   return (
-    <section aria-labelledby="settings-catalog-heading" className="space-y-2.5">
-      <div className="flex flex-wrap items-end justify-between gap-2.5">
-        <div>
-          <h2 id="settings-catalog-heading" className="text-sm sm:text-base font-bold text-slate-900">
-            3. Gestión del Catálogo ({products.length})
-          </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Memoria de todos tus productos. Renombra, gestiona Favoritos o elimina definitivamente.
-          </p>
-        </div>
+    <SettingsSection
+      id="settings-catalog-heading"
+      number={sectionNumber}
+      title={`Gestión del Catálogo (${products.length})`}
+      subtitle="Memoria de todos tus productos. Renombra, gestiona Favoritos o elimina definitivamente."
+      headerRight={
         <SortControl
           value={catalogSort}
           onChange={(next) => {
@@ -69,7 +70,8 @@ export const CatalogManagerSection: React.FC = () => {
             saveSort('catalog', next);
           }}
         />
-      </div>
+      }
+    >
 
       <div className="rounded-xl bg-white border border-slate-200 shadow-xs overflow-hidden">
         <div className="p-3 border-b border-slate-100">
@@ -227,6 +229,6 @@ export const CatalogManagerSection: React.FC = () => {
           await deleteProductPermanently(id);
         }}
       />
-    </section>
+    </SettingsSection>
   );
 };
