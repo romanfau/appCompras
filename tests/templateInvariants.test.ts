@@ -196,3 +196,54 @@ test('PWA manifest.name stays stable without version numbers to preserve desktop
     'PWA manifest.name/short_name must never include appVersion so OS shortcuts and icons stay intact across updates'
   );
 });
+
+test('metadata.json name and description stay synchronized with app.identity.json', () => {
+  const identity = readJson<{ appName: string; description: string }>('app.identity.json');
+  const metadata = readJson<{ name: string; description: string }>('metadata.json');
+
+  assert.equal(metadata.name, identity.appName);
+  assert.equal(metadata.description, identity.description);
+});
+
+test('src/core/ contains zero hardcoded app-specific identifiers or domain wording', () => {
+  const coreFiles = listFilesRecursive(path.join(ROOT, 'src/core'));
+  const forbiddenPattern = /appCompras|dbcompras|romanfau|nodal-world|appDespensa|tus listas|lista de la compra/i;
+  const violations: string[] = [];
+
+  for (const file of coreFiles) {
+    const content = fs.readFileSync(file, 'utf8');
+    if (forbiddenPattern.test(content)) {
+      violations.push(path.relative(ROOT, file));
+    }
+  }
+
+  assert.deepEqual(
+    violations,
+    [],
+    `src/core/ must remain 100% domain- and app-agnostic: ${violations.join(', ')}`
+  );
+});
+
+test('package.json, vite.config.ts, and appConfig.ts fallback versions stay synchronized', () => {
+  const pkg = readJson<{ version: string }>('package.json');
+  const viteConfigText = fs.readFileSync(path.join(ROOT, 'vite.config.ts'), 'utf8');
+  const appConfigText = fs.readFileSync(path.join(ROOT, 'src/core/config/appConfig.ts'), 'utf8');
+
+  assert.ok(
+    viteConfigText.includes(`'${pkg.version}'`),
+    `vite.config.ts fallback version must match package.json (${pkg.version})`
+  );
+  assert.ok(
+    appConfigText.includes(`'${pkg.version}'`),
+    `src/core/config/appConfig.ts fallback version must match package.json (${pkg.version})`
+  );
+});
+
+test('public/ contains no orphaned AI Studio scratch images that bloat PWA precache', () => {
+  const aistudioAssetsDir = path.join(ROOT, 'public/assets/aistudio');
+  assert.ok(
+    !fs.existsSync(aistudioAssetsDir),
+    'public/assets/aistudio/ must not exist so unused images are not precached by Workbox'
+  );
+});
+

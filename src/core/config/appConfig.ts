@@ -9,7 +9,7 @@ import appIdentity from '../../../app.identity.json';
  * shared between Vite/PWA build and the React runtime).
  */
 export const APP_VERSION: string =
-  typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.0.38';
+  typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.1.0';
 
 export const APP_CONFIG = {
   appName: appIdentity.appName,
@@ -41,7 +41,7 @@ export const APP_CONFIG = {
 
 /**
  * Determines whether the current browser runtime should operate in development
- * mode (`devDatabaseId`, yellow dev badge, and dev-only maintenance tools).
+ * mode (`devDatabaseId`, accent dev highlight, and dev-only maintenance tools).
  *
  * Automatically returns `true` for:
  * - Vite dev server (`import.meta.env.DEV`)

@@ -70,7 +70,7 @@ export const LocationQuickModal: React.FC<LocationQuickModalProps> = ({
         className="bg-white w-full max-w-sm rounded-2xl shadow-2xl border border-slate-200 overflow-hidden animate-slide-up"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Dark Header (appDespensa style) */}
+        {/* Dark Header */}
         <div className="px-4 py-3 bg-slate-900 text-white flex items-center justify-between">
           <div className="flex items-center space-x-2">
             <Store className="w-4 h-4 text-accent-400 shrink-0" />

@@ -10,6 +10,7 @@ import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 import type { BackupInspectionResult } from '../../services/genericBackupService';
 import { useAppCore } from '../../store/useAppCore';
 import { ConfirmDialog } from '../ConfirmDialog';
+import { SettingsSection } from './SettingsSection';
 
 interface PendingJsonImport {
   fileName: string;
@@ -119,17 +120,16 @@ export const BackupAndDevToolsCard: React.FC<BackupAndDevToolsCardProps> = ({
   };
 
   return (
-    <section aria-labelledby="settings-other-heading" className="space-y-2.5">
-      <div>
-        <h2 id="settings-other-heading" className="text-sm sm:text-base font-bold text-slate-900">
-          {typeof sectionNumber === 'number' ? `${sectionNumber}. ${sectionTitle}` : sectionTitle}
-        </h2>
-        <p className="text-xs text-slate-500 mt-0.5">
-          {isDevDatabase
-            ? 'Copias de seguridad JSON y herramientas de desarrollo.'
-            : 'Copias de seguridad JSON para exportar o restaurar tus datos.'}
-        </p>
-      </div>
+    <SettingsSection
+      id="settings-other-heading"
+      number={sectionNumber}
+      title={sectionTitle}
+      subtitle={
+        isDevDatabase
+          ? 'Copias de seguridad JSON y herramientas de desarrollo.'
+          : 'Copias de seguridad JSON para exportar o restaurar tus datos.'
+      }
+    >
 
       <div className="rounded-xl bg-white border border-slate-200 shadow-xs p-4 space-y-4">
         {/* Backup Export / Import */}
@@ -247,6 +247,7 @@ export const BackupAndDevToolsCard: React.FC<BackupAndDevToolsCardProps> = ({
             : ''
         }
         confirmLabel="Importar ahora"
+        destructive={false}
         onCancel={() => setPendingImport(null)}
         onConfirm={() => void handleConfirmImport()}
       />
@@ -266,6 +267,6 @@ export const BackupAndDevToolsCard: React.FC<BackupAndDevToolsCardProps> = ({
           }}
         />
       )}
-    </section>
+    </SettingsSection>
   );
 };

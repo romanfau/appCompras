@@ -138,6 +138,7 @@ export const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ child
     syncMetaBySourceRef.current.clear();
     setHasPendingWrites(false);
     setIsFromCache(false);
+    setDatabaseRestoring(false);
     hadOfflinePendingWritesRef.current = false;
   }, []);
 
@@ -145,7 +146,11 @@ export const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const handleAsyncSyncError = useCallback<AsyncSyncErrorHandler>(
     (error) => {
       if (isTransientFirestoreUnavailable(error)) {
-        setDatabaseRestoring(true);
+        // Offline connectivity is already surfaced by OfflineBanner; only show
+        // the Firestore restore notice when the browser is actually online.
+        if (typeof navigator === 'undefined' || navigator.onLine) {
+          setDatabaseRestoring(true);
+        }
         return;
       }
       const code = getFirestoreErrorCode(error);

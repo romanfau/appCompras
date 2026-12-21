@@ -115,7 +115,14 @@ export const CatalogManagerSection: React.FC<CatalogManagerSectionProps> = ({ se
                   className="px-3.5 py-2 flex items-center justify-between gap-2 hover:bg-slate-50/70"
                 >
                   {isEditing ? (
-                    <div className="flex-1 flex items-center gap-1.5">
+                    <form
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        const ok = await renameProduct(prod.id, editProdName);
+                        if (ok) setEditingProdId(null);
+                      }}
+                      className="flex-1 flex items-center gap-1.5"
+                    >
                       <input
                         type="text"
                         autoFocus
@@ -128,11 +135,7 @@ export const CatalogManagerSection: React.FC<CatalogManagerSectionProps> = ({ se
                         className="flex-1 rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs sm:text-sm text-slate-900 focus:bg-white focus:ring-2 focus:ring-accent-500 focus:outline-none"
                       />
                       <button
-                        type="button"
-                        onClick={async () => {
-                          const ok = await renameProduct(prod.id, editProdName);
-                          if (ok) setEditingProdId(null);
-                        }}
+                        type="submit"
                         className="rounded-lg bg-accent-600 hover:bg-accent-500 px-3 py-1.5 text-xs font-bold text-white cursor-pointer"
                       >
                         Guardar
@@ -144,7 +147,7 @@ export const CatalogManagerSection: React.FC<CatalogManagerSectionProps> = ({ se
                       >
                         Cancelar
                       </button>
-                    </div>
+                    </form>
                   ) : (
                     <>
                       <div className="min-w-0 flex-1">

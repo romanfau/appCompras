@@ -15,6 +15,7 @@ import { useAppCore } from '../../store/useAppCore';
 import { getDisplayAppUrl, rememberActiveAppUrl } from '../../utils/appUrl';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { PWAInstallButton } from '../PWAInstallButton';
+import { SettingsSection } from './SettingsSection';
 
 interface AccountAndSystemCardProps {
   /** Optional 1-based section number (defaults to 1). */
@@ -87,15 +88,12 @@ export const AccountAndSystemCard: React.FC<AccountAndSystemCardProps> = ({
   };
 
   return (
-    <section aria-labelledby="settings-auth-heading" className="space-y-2.5">
-      <div>
-        <h2 id="settings-auth-heading" className="text-sm sm:text-base font-bold text-slate-900">
-          {sectionNumber}. Cuenta, Sincronización y Aplicación
-        </h2>
-        <p className="text-xs text-slate-500 mt-0.5">
-          Acceso con Google, estado de la PWA y detalles del proyecto Firebase.
-        </p>
-      </div>
+    <SettingsSection
+      id="settings-auth-heading"
+      number={sectionNumber}
+      title="Cuenta, Sincronización y Aplicación"
+      subtitle="Acceso con Google, estado de la PWA y detalles del proyecto Firebase."
+    >
 
       <div className="rounded-xl bg-white border border-slate-200 shadow-xs overflow-hidden">
         {/* Account Row */}
@@ -410,6 +408,6 @@ export const AccountAndSystemCard: React.FC<AccountAndSystemCardProps> = ({
           await signOut();
         }}
       />
-    </section>
+    </SettingsSection>
   );
 };

@@ -6,7 +6,6 @@ interface SortControlProps<T extends SortMode | HistorySortMode> {
   value: T;
   onChange: (next: T) => void;
   includeLastChecked?: boolean;
-  compact?: boolean;
 }
 
 export function SortControl<T extends SortMode | HistorySortMode>({

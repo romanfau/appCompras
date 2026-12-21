@@ -9,8 +9,6 @@ import {
   type Auth,
 } from 'firebase/auth';
 import {
-  doc,
-  getDocFromServer,
   getFirestore,
   initializeFirestore,
   persistentLocalCache,
@@ -171,26 +169,6 @@ export function isTransientFirestoreUnavailable(error: unknown): boolean {
     msg.includes('Failed to get document') ||
     code === 'unavailable'
   );
-}
-
-// ============================================================================
-// Startup Connection Check
-// ============================================================================
-async function testConnection() {
-  if (!db) return;
-  if (typeof navigator !== 'undefined' && !navigator.onLine) return;
-  try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.warn(
-        `Firestore (${firestoreDatabaseId}) aún no está disponible (sin conexión o en proceso de restauración).`
-      );
-    }
-  }
-}
-if (isFirebaseConfigured && typeof window !== 'undefined') {
-  void testConnection();
 }
 
 // ============================================================================

@@ -16,6 +16,7 @@ const QUANTITY_PRESETS = ['1', '2', '3', '4', '6', '500g', '1 kg', '2 litros'];
 export const EditEntryModal: React.FC<EditEntryModalProps> = ({ item, onClose }) => {
   const {
     lists,
+    products,
     entries,
     updateEntryQuantity,
     toggleFavorite,
@@ -41,7 +42,9 @@ export const EditEntryModal: React.FC<EditEntryModalProps> = ({ item, onClose })
 
   if (!item) return null;
 
-  const { entry, product, list } = item;
+  const entry = entries.find((e) => e.id === item.entry.id) ?? item.entry;
+  const product = products.find((p) => p.id === item.product.id) ?? item.product;
+  const list = lists.find((l) => l.id === item.list.id) ?? item.list;
 
   // Other locations where this product is NOT yet pending
   const activeListIdsForProduct = new Set(
@@ -88,7 +91,7 @@ export const EditEntryModal: React.FC<EditEntryModalProps> = ({ item, onClose })
           className="bg-white w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh] animate-slide-up"
           onClick={(e) => e.stopPropagation()}
         >
-          {/* Dark Header (appDespensa style) */}
+          {/* Dark Header */}
           <div className="px-4 py-3 bg-slate-900 text-white flex items-center justify-between shrink-0">
             <div className="flex items-center space-x-2 min-w-0">
               <span

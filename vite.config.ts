@@ -45,9 +45,9 @@ function resolveAppVersion(): string {
   try {
     const pkgRaw = fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf8');
     const pkg = JSON.parse(pkgRaw) as { version?: string };
-    return pkg.version && pkg.version !== '0.0.0' ? pkg.version : '1.0.38';
+    return pkg.version && pkg.version !== '0.0.0' ? pkg.version : '1.1.0';
   } catch {
-    return '1.0.38';
+    return '1.1.0';
   }
 }
 
@@ -123,7 +123,6 @@ export default defineConfig(({command}) => {
       },
       VitePWA({
         registerType: 'prompt',
-        includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         manifest: {
           id: base,
           name: isDevServe

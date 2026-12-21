@@ -177,6 +177,9 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     let retryTimer: number | null = null;
     const scheduleTransientRetry = () => {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        return;
+      }
       setDatabaseRestoring(true);
       if (retryTimer === null) {
         retryTimer = window.setTimeout(() => {
@@ -398,7 +401,9 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       } catch (err) {
         seedingRef.current = false;
         if (isTransientFirestoreUnavailable(err)) {
-          setDatabaseRestoring(true);
+          if (typeof navigator === 'undefined' || navigator.onLine) {
+            setDatabaseRestoring(true);
+          }
           return;
         }
         handleFirestoreError(err, OperationType.WRITE, SHOPPING_COLLECTIONS.LISTS);
@@ -1056,7 +1061,7 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         targetDb: db,
         source: prodSyncSourceDb,
       });
-      if (result.transientError) {
+      if (result.transientError && (typeof navigator === 'undefined' || navigator.onLine)) {
         setDatabaseRestoring(true);
       }
       pushToast(

@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { CheckSquare, RefreshCw } from 'lucide-react';
 import { APP_CONFIG, getAppBranding } from '../config/appConfig';
 import { firestoreDatabaseId, isDevDatabase } from '../firebase/config';
+import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { useAppCore } from '../store/useAppCore';
 import { rememberActiveAppUrl } from '../utils/appUrl';
 import { ConnectivityBadge, OfflineBanner } from './ConnectivityBadge';
@@ -48,6 +49,7 @@ export const CoreLayout: React.FC<CoreLayoutProps> = ({
   children,
 }) => {
   const { user, authReady, authBusy, databaseRestoring, retryConnection } = useAppCore();
+  const isOnline = useOnlineStatus();
   const { displayName, documentTitle } = getAppBranding(isDevDatabase);
 
   useEffect(() => {
@@ -187,8 +189,8 @@ export const CoreLayout: React.FC<CoreLayoutProps> = ({
       {/* Discrete Offline Banner when browser has no signal */}
       <OfflineBanner />
 
-      {/* Transient Firebase restore notice (auto-retries every few seconds) */}
-      {databaseRestoring && (
+      {/* Transient Firebase restore notice (auto-retries every few seconds when online) */}
+      {databaseRestoring && isOnline && (
         <div
           role="status"
           aria-live="polite"

@@ -32,15 +32,18 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
   const [historySort, setHistorySort] = useState<HistorySortMode>(() => getSavedHistorySort());
   const [submitting, setSubmitting] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const wasOpenRef = useRef(false);
+  const syncedMatchIdRef = useRef<string | null>(null);
 
   useEscapeKey(open, onClose);
 
-  // Sync default selected locations whenever sheet opens
+  // Initialize form state ONLY when sheet opens (not on every live Firestore snapshot)
   useEffect(() => {
-    if (open) {
+    if (open && !wasOpenRef.current) {
       setQueryText('');
       setQuantity('1');
       setIsFavorite(false);
+      syncedMatchIdRef.current = null;
       setHistorySort(getSavedHistorySort());
       if (defaultListId && lists.some((l) => l.id === defaultListId)) {
         setSelectedListIds([defaultListId]);
@@ -52,9 +55,26 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
       const timer = window.setTimeout(() => {
         inputRef.current?.focus();
       }, 60);
+      wasOpenRef.current = true;
       return () => window.clearTimeout(timer);
     }
+    if (!open) {
+      wasOpenRef.current = false;
+    }
   }, [open, defaultListId, lists]);
+
+  // Keep selected destinations valid if lists change while sheet is open
+  useEffect(() => {
+    if (!open) return;
+    setSelectedListIds((prev) => {
+      const valid = prev.filter((id) => lists.some((l) => l.id === id));
+      if (valid.length > 0) return valid;
+      if (defaultListId && lists.some((l) => l.id === defaultListId)) {
+        return [defaultListId];
+      }
+      return lists.length > 0 ? [lists[0].id] : [];
+    });
+  }, [open, lists, defaultListId]);
 
   const normalizedQuery = normalizeProductName(queryText);
 
@@ -63,10 +83,14 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
     return products.find((p) => p.normalizedName === normalizedQuery) ?? null;
   }, [products, normalizedQuery]);
 
-  // Keep favorite toggle synced if user types an exact catalog match
+  // Keep favorite toggle synced with exact catalog match and reset when leaving a match
   useEffect(() => {
     if (exactCatalogMatch) {
+      syncedMatchIdRef.current = exactCatalogMatch.id;
       setIsFavorite(exactCatalogMatch.isFavorite);
+    } else if (syncedMatchIdRef.current !== null) {
+      syncedMatchIdRef.current = null;
+      setIsFavorite(false);
     }
   }, [exactCatalogMatch?.id, exactCatalogMatch?.isFavorite]);
 
@@ -157,7 +181,7 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
         className="w-full sm:max-w-lg rounded-t-2xl sm:rounded-2xl bg-white border border-slate-200 shadow-2xl max-h-[92vh] flex flex-col overflow-hidden animate-slide-up"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Dark Header (appDespensa style) */}
+        {/* Dark Header */}
         <div className="px-4 py-3 bg-slate-900 text-white flex items-center justify-between shrink-0">
           <div className="flex items-center space-x-2">
             <ShoppingCart className="w-4 h-4 text-accent-400 shrink-0" />

@@ -57,25 +57,32 @@ export const LocationsManagerSection: React.FC<LocationsManagerSectionProps> = (
             return (
               <li key={loc.id} className="px-3.5 py-2.5">
                 {isEditing ? (
-                  <div className="space-y-2.5">
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      const ok = await updateList(loc.id, {
+                        name: editLocName,
+                        color: editLocColor,
+                      });
+                      if (ok) setEditingLocId(null);
+                    }}
+                    className="space-y-2.5"
+                  >
                     <div className="flex flex-col sm:flex-row gap-2">
                       <input
                         type="text"
+                        autoFocus
                         maxLength={FIELD_LIMITS.LIST_NAME_MAX}
                         value={editLocName}
                         onChange={(e) => setEditLocName(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Escape') setEditingLocId(null);
+                        }}
                         className="flex-1 rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs sm:text-sm text-slate-900 focus:bg-white focus:ring-2 focus:ring-accent-500 focus:outline-none"
                       />
                       <div className="flex items-center gap-1.5">
                         <button
-                          type="button"
-                          onClick={async () => {
-                            const ok = await updateList(loc.id, {
-                              name: editLocName,
-                              color: editLocColor,
-                            });
-                            if (ok) setEditingLocId(null);
-                          }}
+                          type="submit"
                           className="inline-flex items-center gap-1 rounded-lg bg-accent-600 hover:bg-accent-500 px-3 py-1.5 text-xs font-bold text-white cursor-pointer"
                         >
                           <Check className="w-3.5 h-3.5" />
@@ -110,7 +117,7 @@ export const LocationsManagerSection: React.FC<LocationsManagerSectionProps> = (
                         </button>
                       ))}
                     </div>
-                  </div>
+                  </form>
                 ) : (
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2.5 min-w-0">

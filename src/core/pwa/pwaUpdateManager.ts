@@ -30,6 +30,7 @@ let swRegistration: ServiceWorkerRegistration | null = null;
 let lastAutoCheckAt = 0;
 let reloadingForUpdate = false;
 const listeners = new Set<Listener>();
+const observedRegistrations = new WeakSet<ServiceWorkerRegistration>();
 
 function emit(): void {
   listeners.forEach((listener) => listener());
@@ -89,12 +90,28 @@ function watchInstallingWorker(
   handleStateChange();
 }
 
+function markUpdateAvailable(remoteVersion?: string | null): void {
+  const nextVersion =
+    remoteVersion && remoteVersion !== APP_CONFIG.version ? remoteVersion : state.availableVersion;
+  const isNewDetection =
+    !state.updateAvailable || (Boolean(nextVersion) && nextVersion !== state.availableVersion);
+  setState({
+    updateAvailable: true,
+    availableVersion: nextVersion,
+    dismissed: isNewDetection ? false : state.dismissed,
+    checking: false,
+  });
+}
+
 function attachRegistrationListeners(registration: ServiceWorkerRegistration): void {
+  if (observedRegistrations.has(registration)) return;
+  observedRegistrations.add(registration);
+
   const markUpdateReady = () => {
-    setState({ updateAvailable: true, dismissed: false, checking: false });
+    markUpdateAvailable();
     void fetchRemoteVersion().then((remoteVersion) => {
       if (remoteVersion && remoteVersion !== APP_CONFIG.version) {
-        setState({ availableVersion: remoteVersion });
+        markUpdateAvailable(remoteVersion);
       }
     });
   };
@@ -122,11 +139,14 @@ async function waitForWaitingWorker(
 
   return new Promise<boolean>((resolve) => {
     let settled = false;
+    const cleanups: Array<() => void> = [];
     const finish = (result: boolean) => {
       if (settled) return;
       settled = true;
       window.clearTimeout(timer);
+      if (graceTimer !== null) window.clearTimeout(graceTimer);
       registration.removeEventListener('updatefound', onUpdateFound);
+      cleanups.forEach((fn) => fn());
       resolve(result);
     };
 
@@ -140,6 +160,7 @@ async function waitForWaitingWorker(
         }
       };
       worker.addEventListener('statechange', onState);
+      cleanups.push(() => worker.removeEventListener('statechange', onState));
       onState();
     };
 
@@ -150,11 +171,12 @@ async function waitForWaitingWorker(
       finish(Boolean(registration.waiting));
     }, timeoutMs);
 
+    let graceTimer: number | null = null;
     if (registration.installing) {
       monitor(registration.installing);
     } else {
       // Give the browser a short window after `update()` to spawn `installing`
-      window.setTimeout(() => {
+      graceTimer = window.setTimeout(() => {
         if (!registration.installing && !registration.waiting) {
           finish(false);
         }
@@ -193,33 +215,21 @@ async function runBackgroundCheck(force = false): Promise<void> {
   const remoteIsNewer = Boolean(remoteVersion && remoteVersion !== APP_CONFIG.version);
 
   if (remoteIsNewer) {
-    setState({
-      updateAvailable: true,
-      availableVersion: remoteVersion,
-      dismissed: false,
-      lastCheckedAt: Date.now(),
-    });
+    markUpdateAvailable(remoteVersion);
+    setState({ lastCheckedAt: Date.now() });
   } else {
     setState({ lastCheckedAt: Date.now() });
   }
 
   if (reg) {
     if (reg.waiting) {
-      setState({
-        updateAvailable: true,
-        availableVersion: remoteIsNewer ? remoteVersion : state.availableVersion,
-        dismissed: false,
-      });
+      markUpdateAvailable(remoteIsNewer ? remoteVersion : null);
       return;
     }
     try {
       await reg.update();
       if (reg.waiting) {
-        setState({
-          updateAvailable: true,
-          availableVersion: remoteIsNewer ? remoteVersion : state.availableVersion,
-          dismissed: false,
-        });
+        markUpdateAvailable(remoteIsNewer ? remoteVersion : null);
       }
     } catch {
       // Ignore transient network errors
@@ -240,10 +250,10 @@ export function initPwaUpdateManager(): void {
   triggerUpdateSW = registerSW({
     immediate: true,
     onNeedRefresh() {
-      setState({ updateAvailable: true, dismissed: false, checking: false });
+      markUpdateAvailable();
       void fetchRemoteVersion().then((remoteVersion) => {
         if (remoteVersion && remoteVersion !== APP_CONFIG.version) {
-          setState({ availableVersion: remoteVersion });
+          markUpdateAvailable(remoteVersion);
         }
       });
     },
