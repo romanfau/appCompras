@@ -65,7 +65,7 @@ export function SortControl<T extends SortMode | HistorySortMode>({
                 : 'text-slate-500 hover:text-slate-800 font-medium'
             }`}
           >
-            <span className={active ? 'text-emerald-600' : 'text-slate-400'}>{opt.icon}</span>
+            <span className={active ? 'text-accent-600' : 'text-slate-400'}>{opt.icon}</span>
             <span>{opt.label}</span>
           </button>
         );

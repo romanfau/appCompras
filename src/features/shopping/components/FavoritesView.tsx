@@ -125,7 +125,7 @@ export const FavoritesView: React.FC<FavoritesViewProps> = ({ onOpenAdd }) => {
             value={searchText}
             onChange={(e) => setSearchText(e.target.value)}
             placeholder="Buscar en Favoritos..."
-            className="w-full pl-8 pr-7 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white transition"
+            className="w-full pl-8 pr-7 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-accent-500 focus:bg-white transition"
           />
           {searchText && (
             <button
@@ -162,7 +162,7 @@ export const FavoritesView: React.FC<FavoritesViewProps> = ({ onOpenAdd }) => {
               <button
                 type="button"
                 onClick={() => onOpenAdd(selectedListIds[0] ?? lists[0]?.id ?? null)}
-                className="inline-flex items-center space-x-1.5 px-4 py-2 text-xs font-bold rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white shadow-xs transition cursor-pointer"
+                className="inline-flex items-center space-x-1.5 px-4 py-2 text-xs font-bold rounded-lg bg-accent-600 hover:bg-accent-500 text-white shadow-xs transition cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
                 <span>Añadir producto</span>
@@ -237,8 +237,8 @@ export const FavoritesView: React.FC<FavoritesViewProps> = ({ onOpenAdd }) => {
                   }
                   className={`inline-flex items-center space-x-1 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     alreadyInAllSelected
-                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
-                      : 'bg-emerald-600 text-white hover:bg-emerald-500 disabled:bg-slate-200 disabled:text-slate-400 shadow-2xs'
+                      ? 'bg-accent-50 text-accent-700 border border-accent-200 hover:bg-accent-100'
+                      : 'bg-accent-600 text-white hover:bg-accent-500 disabled:bg-slate-200 disabled:text-slate-400 shadow-2xs'
                   }`}
                 >
                   {alreadyInAllSelected ? (

@@ -2,6 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import {
+  ACCENT_THEMES,
+  getDefaultAccentPreset,
+  isValidAccentPreset,
+  type AccentShade,
+} from '../src/core/theme/accentThemes';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 
@@ -113,4 +119,42 @@ test('src/core/ has zero imports from src/features/ (strict template layering)',
     [],
     `Files under src/core/ must not import from src/features/: ${violations.join(', ')}`
   );
+});
+
+test('app.identity.json accentPreset is valid and all accent theme palettes define complete hex scales', () => {
+  const identity = readJson<{ theme: { accentPreset: string } }>('app.identity.json');
+
+  assert.ok(
+    isValidAccentPreset(identity.theme.accentPreset),
+    `theme.accentPreset "${identity.theme.accentPreset}" must exist in ACCENT_THEMES`
+  );
+  assert.equal(getDefaultAccentPreset(), identity.theme.accentPreset);
+
+  const requiredShades: AccentShade[] = [
+    '50',
+    '100',
+    '200',
+    '300',
+    '400',
+    '500',
+    '600',
+    '700',
+    '800',
+    '900',
+    '950',
+  ];
+  const hexPattern = /^#[0-9a-f]{6}$/i;
+
+  for (const [key, theme] of Object.entries(ACCENT_THEMES)) {
+    assert.equal(theme.id, key);
+    assert.ok(theme.label.trim().length > 0, `Preset ${key} must have a non-empty label`);
+    assert.match(theme.swatch, hexPattern, `Preset ${key} swatch must be a 6-digit hex color`);
+    for (const shade of requiredShades) {
+      assert.match(
+        theme.shades[shade],
+        hexPattern,
+        `Preset ${key} shade ${shade} must be a 6-digit hex color`
+      );
+    }
+  }
 });

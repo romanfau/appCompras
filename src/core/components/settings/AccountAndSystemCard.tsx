@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { LogOut, RefreshCw, Smartphone, Wifi, WifiOff, X } from 'lucide-react';
+import { Check, LogOut, Palette, RefreshCw, RotateCcw, Smartphone, Wifi, WifiOff, X } from 'lucide-react';
 import { APP_CONFIG, getAccessModeSummary } from '../../config/appConfig';
 import {
   firebaseProjectId,
@@ -7,6 +7,7 @@ import {
   isDevDatabase,
   offlinePersistenceEnabled,
 } from '../../firebase/config';
+import { useAccentTheme } from '../../hooks/useAccentTheme';
 import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 import { usePWAInstall } from '../../hooks/usePWAInstall';
 import { usePWAUpdate } from '../../hooks/usePWAUpdate';
@@ -33,6 +34,14 @@ export const AccountAndSystemCard: React.FC<AccountAndSystemCardProps> = ({
   const isOnline = useOnlineStatus();
   const { isInstalled, swStatus } = usePWAInstall();
   const { updateAvailable, checking, updating, applyUpdate, checkForUpdate } = usePWAUpdate();
+  const {
+    preset: activeAccentPreset,
+    isCustom: isCustomAccent,
+    theme: activeAccentTheme,
+    presets: accentPresets,
+    setPreset: setAccentPreset,
+    resetPreset: resetAccentPreset,
+  } = useAccentTheme();
   const [confirmOfflineSignOut, setConfirmOfflineSignOut] = useState(false);
 
   // Keep last active online URL saved cleanly inside an effect (never during render)
@@ -109,7 +118,7 @@ export const AccountAndSystemCard: React.FC<AccountAndSystemCardProps> = ({
                   className="w-11 h-11 rounded-full object-cover border border-slate-200 shrink-0"
                 />
               ) : (
-                <div className="w-11 h-11 rounded-full bg-slate-900 text-emerald-400 font-bold text-sm flex items-center justify-center shrink-0">
+                <div className="w-11 h-11 rounded-full bg-slate-900 text-accent-400 font-bold text-sm flex items-center justify-center shrink-0">
                   {userInitials}
                 </div>
               )}
@@ -156,7 +165,7 @@ export const AccountAndSystemCard: React.FC<AccountAndSystemCardProps> = ({
                 type="button"
                 disabled={updating}
                 onClick={() => void applyUpdate()}
-                className="mt-1.5 inline-flex items-center gap-1 rounded-md bg-emerald-600 hover:bg-emerald-500 px-2 py-0.5 text-[11px] font-bold text-white transition-colors cursor-pointer"
+                className="mt-1.5 inline-flex items-center gap-1 rounded-md bg-accent-600 hover:bg-accent-500 px-2 py-0.5 text-[11px] font-bold text-white transition-colors cursor-pointer"
               >
                 <RefreshCw className={`w-3 h-3 ${updating ? 'animate-spin' : ''}`} />
                 <span>{updating ? 'Actualizando...' : 'Actualizar ahora'}</span>
@@ -167,7 +176,7 @@ export const AccountAndSystemCard: React.FC<AccountAndSystemCardProps> = ({
                   type="button"
                   disabled={checking}
                   onClick={() => void handleManualUpdateCheck()}
-                  className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 hover:text-emerald-600 disabled:text-slate-400 transition-colors cursor-pointer"
+                  className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-accent-700 hover:text-accent-600 disabled:text-slate-400 transition-colors cursor-pointer"
                 >
                   <RefreshCw className={`w-3 h-3 ${checking ? 'animate-spin' : ''}`} />
                   <span>{checking ? 'Comprobando...' : 'Buscar actualización'}</span>
@@ -283,11 +292,63 @@ export const AccountAndSystemCard: React.FC<AccountAndSystemCardProps> = ({
           )}
         </dl>
 
+        {/* Accent Color Selector (parameterized via app.identity.json + local override) */}
+        <div className="px-4 py-3.5 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-0.5 text-xs">
+            <div className="flex items-center gap-1.5 font-semibold text-slate-800">
+              <Palette className="w-3.5 h-3.5 text-accent-600 shrink-0" />
+              <span>Color de acento</span>
+              <span className="font-normal text-slate-500">· {activeAccentTheme.label}</span>
+            </div>
+            <p className="text-[11px] text-slate-500">
+              Personaliza el color principal en este dispositivo (por defecto desde{' '}
+              <span className="font-mono">app.identity.json</span>).
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+            <div role="radiogroup" aria-label="Color de acento" className="flex flex-wrap items-center gap-1.5">
+              {accentPresets.map((item) => {
+                const selected = item.id === activeAccentPreset;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    aria-label={item.label}
+                    title={item.label}
+                    onClick={() => setAccentPreset(item.id)}
+                    style={{ backgroundColor: item.swatch }}
+                    className={`w-7 h-7 rounded-lg flex items-center justify-center transition-transform cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-slate-900 ${
+                      selected ? 'ring-2 ring-offset-2 ring-slate-900 scale-105' : 'hover:scale-105'
+                    }`}
+                  >
+                    {selected && <Check className="w-3.5 h-3.5 text-white stroke-[3]" />}
+                  </button>
+                );
+              })}
+            </div>
+
+            {isCustomAccent && (
+              <button
+                type="button"
+                onClick={() => resetAccentPreset()}
+                title="Volver al color predeterminado de la aplicación"
+                className="ml-1 inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-2 py-1 text-[11px] font-semibold text-slate-600 transition-colors cursor-pointer"
+              >
+                <RotateCcw className="w-3 h-3" />
+                <span>Restablecer</span>
+              </button>
+            )}
+          </div>
+        </div>
+
         {/* PWA Install & Home Screen Guidance */}
         <div className="px-4 py-3.5 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="space-y-1 text-xs text-slate-600 leading-relaxed">
             <div className="flex items-center gap-1.5 font-semibold text-slate-800">
-              <Smartphone className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+              <Smartphone className="w-3.5 h-3.5 text-accent-600 shrink-0" />
               <span>Instalar en tu pantalla de inicio (uso sin cobertura)</span>
             </div>
             <p>

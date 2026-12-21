@@ -34,7 +34,7 @@ export const ToastContainer: React.FC = () => {
                     toast.onUndo?.();
                     dismissToast(toast.id);
                   }}
-                  className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 px-2.5 py-1 text-xs font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1 rounded-lg bg-accent-500/20 hover:bg-accent-500/30 text-accent-300 px-2.5 py-1 text-xs font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   {toast.undoLabel ?? 'Deshacer'}

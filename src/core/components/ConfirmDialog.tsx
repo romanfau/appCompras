@@ -42,7 +42,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
         <div className="flex items-start space-x-3">
           <div
             className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-              destructive ? 'bg-rose-50 text-rose-600' : 'bg-emerald-50 text-emerald-600'
+              destructive ? 'bg-rose-50 text-rose-600' : 'bg-accent-50 text-accent-600'
             }`}
           >
             <AlertTriangle className="w-5 h-5" />
@@ -69,7 +69,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
             className={`px-4 py-2 rounded-lg text-white text-xs font-bold shadow-xs transition cursor-pointer whitespace-nowrap ${
               destructive
                 ? 'bg-rose-600 hover:bg-rose-500'
-                : 'bg-emerald-600 hover:bg-emerald-500'
+                : 'bg-accent-600 hover:bg-accent-500'
             }`}
           >
             {confirmLabel}

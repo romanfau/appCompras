@@ -22,7 +22,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
 
   const baseClass =
     variant === 'primary'
-      ? 'bg-emerald-600 text-white hover:bg-emerald-500 shadow-xs'
+      ? 'bg-accent-600 text-white hover:bg-accent-500 shadow-xs'
       : 'bg-slate-100 text-slate-800 hover:bg-slate-200 border border-slate-200';
 
   if (isInstallable) {
@@ -67,7 +67,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
             >
               <div className="px-4 py-3 bg-slate-900 text-white flex items-center justify-between">
                 <div className="flex items-center space-x-2">
-                  <Smartphone className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <Smartphone className="w-4 h-4 text-accent-400 shrink-0" />
                   <h3 className="text-sm font-bold">Instalar {APP_CONFIG.appName} en iOS</h3>
                 </div>
                 <button
@@ -95,7 +95,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowIOSGuide(false)}
-                  className="w-full py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-xs transition cursor-pointer"
+                  className="w-full py-2 rounded-lg bg-accent-600 hover:bg-accent-500 text-white text-xs font-bold shadow-xs transition cursor-pointer"
                 >
                   Entendido
                 </button>

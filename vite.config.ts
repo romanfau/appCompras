@@ -18,6 +18,7 @@ interface AppIdentityFile {
     themeColor: string;
     backgroundColor: string;
     accentColor: string;
+    accentPreset?: string;
   };
 }
 
@@ -44,9 +45,9 @@ function resolveAppVersion(): string {
   try {
     const pkgRaw = fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf8');
     const pkg = JSON.parse(pkgRaw) as { version?: string };
-    return pkg.version && pkg.version !== '0.0.0' ? pkg.version : '1.0.30';
+    return pkg.version && pkg.version !== '0.0.0' ? pkg.version : '1.0.31';
   } catch {
-    return '1.0.30';
+    return '1.0.31';
   }
 }
 

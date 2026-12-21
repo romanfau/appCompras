@@ -160,7 +160,7 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
         {/* Dark Header (appDespensa style) */}
         <div className="px-4 py-3 bg-slate-900 text-white flex items-center justify-between shrink-0">
           <div className="flex items-center space-x-2">
-            <ShoppingCart className="w-4 h-4 text-emerald-400 shrink-0" />
+            <ShoppingCart className="w-4 h-4 text-accent-400 shrink-0" />
             <h2 id="add-product-sheet-title" className="font-bold text-sm sm:text-base">
               Añadir a la lista de compras
             </h2>
@@ -191,7 +191,7 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
                 value={queryText}
                 onChange={(e) => setQueryText(e.target.value)}
                 placeholder="Escribe o busca un producto (ej. Leche, Pan...)"
-                className="w-full pl-9 pr-8 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-300 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white transition"
+                className="w-full pl-9 pr-8 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-300 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-accent-500 focus:bg-white transition"
               />
               {queryText && (
                 <button
@@ -208,7 +208,7 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
               )}
             </div>
             {exactCatalogMatch && (
-              <p className="mt-1 text-[11px] text-emerald-700 font-semibold">
+              <p className="mt-1 text-[11px] text-accent-700 font-semibold">
                 Coincide con "{exactCatalogMatch.name}" en tu catálogo — se reutilizará sin
                 duplicar.
               </p>
@@ -228,7 +228,7 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
                 value={quantity}
                 onChange={(e) => setQuantity(e.target.value)}
                 placeholder="Cantidad (por defecto 1)"
-                className="w-full px-3 py-1.5 sm:py-2 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white transition"
+                className="w-full px-3 py-1.5 sm:py-2 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-accent-500 focus:bg-white transition"
               />
             </div>
 
@@ -304,7 +304,7 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
           <button
             type="submit"
             disabled={submitting || !queryText.trim() || selectedListIds.length === 0}
-            className="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs sm:text-sm font-bold flex items-center justify-center space-x-1.5 shadow-xs transition cursor-pointer active:scale-[0.99]"
+            className="w-full py-2.5 rounded-lg bg-accent-600 hover:bg-accent-500 disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs sm:text-sm font-bold flex items-center justify-center space-x-1.5 shadow-xs transition cursor-pointer active:scale-[0.99]"
           >
             <Plus className="w-4 h-4" />
             <span>
@@ -416,8 +416,8 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
                         aria-label={`Añadir ${prod.name}`}
                         className={`inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                           pendingInAllSelected
-                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                            : 'bg-slate-900 text-white hover:bg-emerald-600 disabled:bg-slate-200 disabled:text-slate-400'
+                            ? 'bg-accent-50 text-accent-700 border border-accent-200'
+                            : 'bg-slate-900 text-white hover:bg-accent-600 disabled:bg-slate-200 disabled:text-slate-400'
                         }`}
                       >
                         {pendingInAllSelected ? (

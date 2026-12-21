@@ -53,7 +53,7 @@ export class ErrorBoundary extends React.Component<
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="mt-5 inline-flex items-center justify-center gap-2 w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs sm:text-sm font-bold text-white shadow-xs transition-colors cursor-pointer"
+              className="mt-5 inline-flex items-center justify-center gap-2 w-full py-2.5 px-4 rounded-xl bg-accent-600 hover:bg-accent-500 text-xs sm:text-sm font-bold text-white shadow-xs transition-colors cursor-pointer"
             >
               <RotateCcw className="w-4 h-4" />
               <span>Recargar {APP_CONFIG.appName}</span>

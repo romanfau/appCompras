@@ -60,7 +60,7 @@ export const LocationsManagerSection: React.FC = () => {
                         maxLength={FIELD_LIMITS.LIST_NAME_MAX}
                         value={editLocName}
                         onChange={(e) => setEditLocName(e.target.value)}
-                        className="flex-1 rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs sm:text-sm text-slate-900 focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                        className="flex-1 rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs sm:text-sm text-slate-900 focus:bg-white focus:ring-2 focus:ring-accent-500 focus:outline-none"
                       />
                       <div className="flex items-center gap-1.5">
                         <button
@@ -72,7 +72,7 @@ export const LocationsManagerSection: React.FC = () => {
                             });
                             if (ok) setEditingLocId(null);
                           }}
-                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 text-xs font-bold text-white cursor-pointer"
+                          className="inline-flex items-center gap-1 rounded-lg bg-accent-600 hover:bg-accent-500 px-3 py-1.5 text-xs font-bold text-white cursor-pointer"
                         >
                           <Check className="w-3.5 h-3.5" />
                           Guardar
@@ -187,12 +187,12 @@ export const LocationsManagerSection: React.FC = () => {
               value={newLocName}
               onChange={(e) => setNewLocName(e.target.value)}
               placeholder="Nombre (ej. Frutería, Mercadona, Farmacia...)"
-              className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 sm:py-2 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+              className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 sm:py-2 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:ring-2 focus:ring-accent-500 focus:outline-none"
             />
             <button
               type="submit"
               disabled={!newLocName.trim()}
-              className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-200 disabled:text-slate-400 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition-colors whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-accent-600 hover:bg-accent-500 disabled:bg-slate-200 disabled:text-slate-400 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition-colors whitespace-nowrap cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Añadir ubicación</span>

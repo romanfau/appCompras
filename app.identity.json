@@ -11,6 +11,7 @@
   "collectionPrefix": "appCompras_",
   "lang": "es",
   "theme": {
+    "accentPreset": "emerald",
     "themeColor": "#0f172a",
     "backgroundColor": "#f8fafc",
     "accentColor": "#059669"

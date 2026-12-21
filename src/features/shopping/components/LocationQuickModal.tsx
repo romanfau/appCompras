@@ -73,7 +73,7 @@ export const LocationQuickModal: React.FC<LocationQuickModalProps> = ({
         {/* Dark Header (appDespensa style) */}
         <div className="px-4 py-3 bg-slate-900 text-white flex items-center justify-between">
           <div className="flex items-center space-x-2">
-            <Store className="w-4 h-4 text-emerald-400 shrink-0" />
+            <Store className="w-4 h-4 text-accent-400 shrink-0" />
             <h3 id="location-modal-title" className="font-bold text-sm">
               {editingList ? 'Editar ubicación de compra' : 'Nueva ubicación de compra'}
             </h3>
@@ -104,7 +104,7 @@ export const LocationQuickModal: React.FC<LocationQuickModalProps> = ({
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Ej. SanAgus, Sejas, Mercado, Farmacia..."
-              className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white transition"
+              className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-accent-500 focus:bg-white transition"
             />
           </div>
 
@@ -143,7 +143,7 @@ export const LocationQuickModal: React.FC<LocationQuickModalProps> = ({
             <button
               type="submit"
               disabled={saving || !name.trim()}
-              className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-bold shadow-xs transition cursor-pointer"
+              className="px-4 py-2 rounded-lg bg-accent-600 hover:bg-accent-500 disabled:opacity-50 text-white text-xs font-bold shadow-xs transition cursor-pointer"
             >
               {editingList ? 'Guardar cambios' : 'Crear ubicación'}
             </button>

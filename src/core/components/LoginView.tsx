@@ -31,7 +31,7 @@ export const LoginView: React.FC = () => {
       <div className="w-full max-w-md rounded-2xl bg-white border border-slate-200 shadow-xl p-6 sm:p-7 space-y-5 animate-slide-up">
         {/* Brand */}
         <div className="flex flex-col items-center text-center space-y-3">
-          <div className="w-13 h-13 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 flex items-center justify-center shadow-inner">
+          <div className="w-13 h-13 rounded-2xl bg-accent-500/10 border border-accent-500/30 text-accent-600 flex items-center justify-center shadow-inner">
             <CheckSquare className="w-6 h-6 stroke-[2.25]" />
           </div>
           <div>
@@ -89,7 +89,7 @@ export const LoginView: React.FC = () => {
             type="button"
             disabled={authBusy || !isOnline}
             onClick={() => void signInWithGoogle()}
-            className="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-200 disabled:text-slate-400 text-xs sm:text-sm font-bold text-white flex items-center justify-center gap-2 shadow-sm shadow-emerald-600/20 transition-colors active:scale-[0.99] cursor-pointer"
+            className="w-full py-3 px-4 rounded-xl bg-accent-600 hover:bg-accent-500 disabled:bg-slate-200 disabled:text-slate-400 text-xs sm:text-sm font-bold text-white flex items-center justify-center gap-2 shadow-sm shadow-accent-600/20 transition-colors active:scale-[0.99] cursor-pointer"
           >
             <LogIn className="w-4 h-4 shrink-0" />
             <span>{authBusy ? 'Conectando...' : 'Iniciar sesión con Google'}</span>
@@ -99,14 +99,14 @@ export const LoginView: React.FC = () => {
         {/* Offline & security info */}
         <div className="pt-4 border-t border-slate-100 space-y-2.5 text-xs text-slate-500">
           <div className="flex items-start gap-2">
-            <CloudOff className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+            <CloudOff className="w-4 h-4 text-accent-600 shrink-0 mt-0.5" />
             <p className="leading-relaxed">
               Una vez iniciada la sesión, la app se mantiene abierta incluso sin cobertura y
               sincroniza tus cambios automáticamente al volver a tener internet.
             </p>
           </div>
           <div className="flex items-start gap-2">
-            <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+            <ShieldCheck className="w-4 h-4 text-accent-600 shrink-0 mt-0.5" />
             <p className="leading-relaxed">{securityNotice}</p>
           </div>
         </div>

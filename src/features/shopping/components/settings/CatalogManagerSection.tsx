@@ -80,7 +80,7 @@ export const CatalogManagerSection: React.FC = () => {
               value={catalogSearch}
               onChange={(e) => setCatalogSearch(e.target.value)}
               placeholder="Buscar en el catálogo..."
-              className="w-full rounded-lg border border-slate-200 bg-slate-50 pl-8 pr-8 py-1.5 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+              className="w-full rounded-lg border border-slate-200 bg-slate-50 pl-8 pr-8 py-1.5 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:ring-2 focus:ring-accent-500 focus:outline-none"
             />
             {catalogSearch && (
               <button
@@ -123,7 +123,7 @@ export const CatalogManagerSection: React.FC = () => {
                         onKeyDown={(e) => {
                           if (e.key === 'Escape') setEditingProdId(null);
                         }}
-                        className="flex-1 rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs sm:text-sm text-slate-900 focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                        className="flex-1 rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs sm:text-sm text-slate-900 focus:bg-white focus:ring-2 focus:ring-accent-500 focus:outline-none"
                       />
                       <button
                         type="button"
@@ -131,7 +131,7 @@ export const CatalogManagerSection: React.FC = () => {
                           const ok = await renameProduct(prod.id, editProdName);
                           if (ok) setEditingProdId(null);
                         }}
-                        className="rounded-lg bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 text-xs font-bold text-white cursor-pointer"
+                        className="rounded-lg bg-accent-600 hover:bg-accent-500 px-3 py-1.5 text-xs font-bold text-white cursor-pointer"
                       >
                         Guardar
                       </button>

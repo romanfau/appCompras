@@ -161,7 +161,7 @@ const AppShell: React.FC = () => {
   if (!authReady) {
     return (
       <div className="min-h-screen bg-slate-50 text-slate-800 flex flex-col items-center justify-center gap-3 p-6">
-        <div className="w-12 h-12 rounded-2xl bg-slate-900 border border-slate-700 text-emerald-400 flex items-center justify-center shadow-md">
+        <div className="w-12 h-12 rounded-2xl bg-slate-900 border border-slate-700 text-accent-400 flex items-center justify-center shadow-md">
           <CheckSquare className="w-6 h-6 stroke-[2.25]" />
         </div>
         <div className="flex items-baseline gap-1.5">
@@ -204,9 +204,9 @@ const AppShell: React.FC = () => {
           <button
             type="button"
             onClick={openTodo}
-            className="flex items-center space-x-2.5 sm:space-x-3 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 rounded-xl cursor-pointer"
+            className="flex items-center space-x-2.5 sm:space-x-3 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-400 rounded-xl cursor-pointer"
           >
-            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 shrink-0">
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-accent-500/20 border border-accent-500/40 flex items-center justify-center text-accent-400 shrink-0">
               <CheckSquare className="w-4.5 h-4.5 sm:w-5 sm:h-5 stroke-[2.25]" />
             </div>
             <span className="flex items-baseline gap-1.5">
@@ -236,10 +236,10 @@ const AppShell: React.FC = () => {
               title={`Configuración · ${user.displayName || 'Usuario'} (${user.email || ''})`}
               aria-label={`Configuración y cuenta de ${user.displayName || user.email || 'usuario'}`}
               aria-current={activeTab === 'settings' ? 'page' : undefined}
-              className={`flex items-center justify-center p-0.5 rounded-full transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
+              className={`flex items-center justify-center p-0.5 rounded-full transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-400 ${
                 activeTab === 'settings'
-                  ? 'ring-2 ring-emerald-400'
-                  : 'hover:ring-2 hover:ring-emerald-400/60'
+                  ? 'ring-2 ring-accent-400'
+                  : 'hover:ring-2 hover:ring-accent-400/60'
               }`}
             >
               {user.photoURL ? (
@@ -247,10 +247,10 @@ const AppShell: React.FC = () => {
                   src={user.photoURL}
                   alt={user.displayName ?? 'Usuario'}
                   referrerPolicy="no-referrer"
-                  className="w-7 h-7 sm:w-8 sm:h-8 rounded-full border border-emerald-500/60 object-cover"
+                  className="w-7 h-7 sm:w-8 sm:h-8 rounded-full border border-accent-500/60 object-cover"
                 />
               ) : (
-                <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-slate-700 text-emerald-400 text-xs font-bold flex items-center justify-center border border-slate-600">
+                <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-slate-700 text-accent-400 text-xs font-bold flex items-center justify-center border border-slate-600">
                   {userInitials}
                 </span>
               )}
@@ -389,7 +389,7 @@ const AppShell: React.FC = () => {
             <button
               type="button"
               onClick={() => handleOpenAdd(currentDefaultListForAdd)}
-              className="px-3 py-1.5 text-xs font-bold rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white flex items-center space-x-1.5 shadow-xs transition shrink-0 cursor-pointer"
+              className="px-3 py-1.5 text-xs font-bold rounded-lg bg-accent-600 hover:bg-accent-500 text-white flex items-center space-x-1.5 shadow-xs transition shrink-0 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Añadir producto</span>
@@ -452,7 +452,7 @@ const AppShell: React.FC = () => {
         <button
           type="button"
           onClick={() => handleOpenAdd(currentDefaultListForAdd)}
-          className="sm:hidden fixed right-4 bottom-5 z-30 inline-flex items-center gap-1.5 h-11 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white px-4 text-xs font-bold shadow-lg shadow-slate-900/20 transition-transform cursor-pointer"
+          className="sm:hidden fixed right-4 bottom-5 z-30 inline-flex items-center gap-1.5 h-11 rounded-xl bg-accent-600 hover:bg-accent-500 active:scale-95 text-white px-4 text-xs font-bold shadow-lg shadow-slate-900/20 transition-transform cursor-pointer"
         >
           <Plus className="w-4 h-4" />
           <span>Añadir</span>

@@ -141,7 +141,7 @@ export const BackupAndDevToolsCard: React.FC<BackupAndDevToolsCardProps> = ({
               onClick={handleExport}
               className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors whitespace-nowrap cursor-pointer"
             >
-              <Download className="w-3.5 h-3.5 text-emerald-600" />
+              <Download className="w-3.5 h-3.5 text-accent-600" />
               <span>Exportar JSON</span>
             </button>
             <button
@@ -191,7 +191,7 @@ export const BackupAndDevToolsCard: React.FC<BackupAndDevToolsCardProps> = ({
                 type="button"
                 disabled={!isOnline || isSyncingProdToDev}
                 onClick={() => setConfirmSyncProdToDev(true)}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-200 disabled:text-slate-400 px-3 py-1.5 text-xs font-bold text-white shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-accent-600 hover:bg-accent-500 disabled:bg-slate-200 disabled:text-slate-400 px-3 py-1.5 text-xs font-bold text-white shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 {isSyncingProdToDev ? (
                   <RefreshCw className="w-3.5 h-3.5 animate-spin" />
@@ -205,7 +205,7 @@ export const BackupAndDevToolsCard: React.FC<BackupAndDevToolsCardProps> = ({
               <p
                 className={`text-[11px] rounded-lg px-2.5 py-1.5 ${
                   syncFeedback.ok
-                    ? 'bg-emerald-50 text-emerald-800 border border-emerald-200/70'
+                    ? 'bg-accent-50 text-accent-800 border border-accent-200/70'
                     : 'bg-slate-50 text-slate-600 border border-slate-200'
                 }`}
               >

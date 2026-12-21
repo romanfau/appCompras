@@ -56,7 +56,7 @@ export const ConnectivityBadge: React.FC<ConnectivityBadgeProps> = ({
       <button
         type="button"
         onClick={onClick}
-        className="flex items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 rounded-full cursor-pointer"
+        className="flex items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-400 rounded-full cursor-pointer"
         aria-label={fullTitle}
       >
         {content}
