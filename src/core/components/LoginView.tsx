@@ -57,7 +57,10 @@ export const LoginView: React.FC<LoginViewProps> = ({ brandIcon }) => {
                 </span>
               </span>
             </h1>
-            <p className="mt-1.5 text-xs sm:text-sm text-slate-600 leading-relaxed">{subtitle}</p>
+            <p className="mt-2 text-xs sm:text-sm font-medium text-slate-700 leading-relaxed">
+              {APP_CONFIG.manifestDescription}
+            </p>
+            <p className="mt-1.5 text-xs text-slate-500 leading-relaxed">{subtitle}</p>
           </div>
         </div>
 

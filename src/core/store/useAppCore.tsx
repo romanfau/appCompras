@@ -1,5 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  deleteUser,
+  getAdditionalUserInfo,
   onAuthStateChanged,
   signInWithPopup,
   signOut as firebaseSignOut,
@@ -80,6 +82,7 @@ export const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const syncMetaBySourceRef = useRef<Map<string, SyncMetaReport>>(new Map());
   const hadOfflinePendingWritesRef = useRef<boolean>(false);
+  const popupSignInInFlightRef = useRef<boolean>(false);
 
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const toastTimersRef = useRef<Map<string, number>>(new Map());
@@ -222,12 +225,18 @@ export const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
       if (nextUser) {
         if (!nextUser.emailVerified || !isEmailAuthorized(nextUser.email)) {
+          setUser(null);
+          setAuthReady(true);
+          // If an interactive popup sign-in is in progress, let signInWithGoogle()
+          // inspect `isNewUser` and delete newly created unauthorized accounts cleanly
+          // before signing out so Authentication stays free of stray records.
+          if (popupSignInInFlightRef.current) {
+            return;
+          }
           setAuthError(
             `Acceso restringido: esta aplicación es de uso privado y la cuenta ${nextUser.email ?? 'seleccionada'} no tiene permiso para entrar.`
           );
           await firebaseSignOut(auth!);
-          setUser(null);
-          setAuthReady(true);
           return;
         }
         setAuthError(null);
@@ -253,10 +262,24 @@ export const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
     setAuthBusy(true);
     setAuthError(null);
+    popupSignInInFlightRef.current = true;
     try {
       const result = await signInWithPopup(auth, googleProvider);
       if (!result.user.emailVerified || !isEmailAuthorized(result.user.email)) {
-        await firebaseSignOut(auth);
+        const isNewUser = getAdditionalUserInfo(result)?.isNewUser === true;
+        if (isNewUser) {
+          // Delete brand-new unauthorized accounts immediately so they do not
+          // pollute Firebase Authentication, while never deleting pre-existing
+          // accounts that may belong to other apps in a shared Firebase project.
+          try {
+            await deleteUser(result.user);
+          } catch {
+            // Fall back to sign-out below if deletion fails transiently
+          }
+        }
+        if (auth.currentUser) {
+          await firebaseSignOut(auth);
+        }
         setAuthError(
           `Acceso restringido: esta aplicación es de uso privado y la cuenta ${result.user.email ?? 'seleccionada'} no tiene permiso para entrar.`
         );
@@ -280,6 +303,7 @@ export const AppCoreProvider: React.FC<{ children: React.ReactNode }> = ({ child
         setAuthError('No se pudo iniciar sesión con Google. Revisa tu conexión e inténtalo de nuevo.');
       }
     } finally {
+      popupSignInInFlightRef.current = false;
       setAuthBusy(false);
     }
   }, [pushToast]);
