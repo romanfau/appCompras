@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { Pencil, Search, Star, Trash2, X } from 'lucide-react';
+import { BookOpen, Pencil, Search, Star, Trash2, X } from 'lucide-react';
 import { ConfirmDialog } from '../../../../core/components/ConfirmDialog';
-import { SettingsSection } from '../../../../core/components/settings/CoreSettingsLayout';
 import {
   FIELD_LIMITS,
   type CatalogProduct,
@@ -9,15 +8,12 @@ import {
   type SortMode,
 } from '../../types/shopping';
 import { useShoppingStore } from '../../store/useShoppingStore';
-import { compareAlphaEs, formatRelativeTimeEs, normalizeProductName } from '../../utils/normalize';
-import { getSavedSort, saveSort } from '../../utils/sortPrefs';
+import { compareAlphaEs, formatShortDateEs, normalizeProductName } from '../../utils/normalize';
+import { getSavedSort, saveSort } from '../../utils/viewPrefs';
+import { PendingLocationsText } from '../PendingLocationsText';
 import { SortControl } from '../SortControl';
 
-interface CatalogManagerSectionProps {
-  sectionNumber?: number;
-}
-
-export const CatalogManagerSection: React.FC<CatalogManagerSectionProps> = ({ sectionNumber }) => {
+export const CatalogManagerSection: React.FC = () => {
   const {
     lists,
     products,
@@ -56,47 +52,69 @@ export const CatalogManagerSection: React.FC<CatalogManagerSectionProps> = ({ se
     );
   }, [products, catalogSearch, catalogSort]);
 
-  return (
-    <SettingsSection
-      id="settings-catalog-heading"
-      number={sectionNumber}
-      title={`Gestión del Catálogo (${products.length})`}
-      subtitle="Memoria de todos tus productos. Renombra, gestiona Favoritos o elimina definitivamente."
-      headerRight={
-        <SortControl
-          value={catalogSort}
-          onChange={(next) => {
-            setCatalogSort(next);
-            saveSort('catalog', next);
-          }}
-        />
-      }
-    >
+  const countLabel =
+    catalogSearch.trim().length > 0
+      ? `${filteredCatalog.length} de ${products.length}`
+      : products.length === 1
+        ? '1 producto'
+        : `${products.length} productos`;
 
-      <div className="rounded-xl bg-white border border-slate-200 shadow-xs overflow-hidden">
-        <div className="p-3 border-b border-slate-100">
+  return (
+    <div
+      aria-labelledby="settings-catalog-heading"
+      className="p-3 sm:p-3.5 bg-slate-50 rounded-xl border border-slate-200 space-y-2.5"
+    >
+      {/* Compact single-row header: Title + Count on left, Filter + Sort toggle on right */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <BookOpen className="w-3.5 h-3.5 text-accent-600 shrink-0" />
+          <div className="flex items-baseline gap-2 min-w-0 flex-wrap">
+            <h3
+              id="settings-catalog-heading"
+              className="text-xs font-bold text-slate-700 uppercase tracking-wider"
+            >
+              Catálogo de productos
+            </h3>
+            <span className="text-[11px] font-medium text-slate-500 tabular-nums">
+              {countLabel}
+            </span>
+          </div>
+        </div>
+
+        <div className="flex items-center space-x-1.5 ml-auto flex-wrap gap-1.5">
           <div className="relative">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={catalogSearch}
               onChange={(e) => setCatalogSearch(e.target.value)}
-              placeholder="Buscar en el catálogo..."
-              className="w-full rounded-lg border border-slate-200 bg-slate-50 pl-8 pr-8 py-1.5 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:ring-2 focus:ring-accent-500 focus:outline-none"
+              placeholder="Filtrar..."
+              aria-label="Filtrar catálogo de productos"
+              className="pl-8 pr-6 py-1 text-xs bg-white border border-slate-200 rounded-lg text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-accent-500 w-36 sm:w-44 transition"
             />
             {catalogSearch && (
               <button
                 type="button"
                 onClick={() => setCatalogSearch('')}
-                aria-label="Limpiar búsqueda"
-                className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+                aria-label="Limpiar filtro"
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
             )}
           </div>
-        </div>
 
+          <SortControl
+            value={catalogSort}
+            onChange={(next) => {
+              setCatalogSort(next);
+              saveSort('catalog', next);
+            }}
+          />
+        </div>
+      </div>
+
+      <div className="rounded-xl bg-white border border-slate-200 shadow-2xs overflow-hidden">
         {filteredCatalog.length === 0 ? (
           <div className="px-4 py-8 text-center text-xs text-slate-500">
             {products.length === 0
@@ -153,23 +171,8 @@ export const CatalogManagerSection: React.FC<CatalogManagerSectionProps> = ({ se
                       <div className="min-w-0 flex-1">
                         <p className="text-sm font-medium text-slate-800 truncate">{prod.name}</p>
                         <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[11px] text-slate-500">
-                          <span>{formatRelativeTimeEs(prod.lastCheckedAt)}</span>
-                          {activeInLists.length > 0 && (
-                            <>
-                              <span aria-hidden="true">·</span>
-                              <span>
-                                Pendiente en{' '}
-                                {activeInLists.map((loc, idx) => (
-                                  <React.Fragment key={loc.id}>
-                                    {idx > 0 && ', '}
-                                    <span className="font-semibold" style={{ color: loc.color }}>
-                                      {loc.name}
-                                    </span>
-                                  </React.Fragment>
-                                ))}
-                              </span>
-                            </>
-                          )}
+                          <span>{formatShortDateEs(prod.lastCheckedAt)}</span>
+                          <PendingLocationsText lists={activeInLists} />
                         </div>
                       </div>
 
@@ -232,6 +235,6 @@ export const CatalogManagerSection: React.FC<CatalogManagerSectionProps> = ({ se
           await deleteProductPermanently(id);
         }}
       />
-    </SettingsSection>
+    </div>
   );
 };

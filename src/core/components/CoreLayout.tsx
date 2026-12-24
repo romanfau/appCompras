@@ -21,6 +21,8 @@ export interface CoreLayoutProps {
   isSettingsActive?: boolean;
   /** Optional extra header elements placed before the connectivity badge. */
   headerActions?: React.ReactNode;
+  /** Optional sticky sub-header bar rendered flush beneath the dark top header. */
+  subHeader?: React.ReactNode;
   /** Optional floating action button (e.g., mobile thumb-zone CTA). */
   floatingAction?: React.ReactNode;
   /** Optional modals, sheets, or dialogs mounted outside `<main>`. */
@@ -44,6 +46,7 @@ export const CoreLayout: React.FC<CoreLayoutProps> = ({
   onSettingsClick,
   isSettingsActive = false,
   headerActions,
+  subHeader,
   floatingAction,
   overlays,
   children,
@@ -112,9 +115,10 @@ export const CoreLayout: React.FC<CoreLayoutProps> = ({
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 flex flex-col">
-      {/* Sticky Dark Top Header */}
-      <header className="sticky top-0 z-30 bg-slate-900 text-white shadow-md pt-safe">
-        <div className="max-w-7xl mx-auto px-3 sm:px-4 lg:px-6 py-2.5 sm:py-3 flex items-center justify-between gap-3">
+      {/* Sticky Dark Top Header + Optional Sub-header */}
+      <div className="sticky top-0 z-30">
+        <header className="bg-slate-900 text-white shadow-md pt-safe">
+          <div className="max-w-7xl mx-auto px-3 sm:px-4 lg:px-6 py-2.5 sm:py-3 flex items-center justify-between gap-3">
           {/* Left: Brand Wordmark */}
           <button
             type="button"
@@ -181,7 +185,9 @@ export const CoreLayout: React.FC<CoreLayoutProps> = ({
             </button>
           </div>
         </div>
-      </header>
+        </header>
+        {subHeader}
+      </div>
 
       {/* Non-intrusive banner when a newer PWA version is ready to activate */}
       <UpdateAvailableBanner />

@@ -1,16 +1,11 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  collection,
   doc,
-  onSnapshot,
-  query,
   serverTimestamp,
   setDoc,
   Timestamp,
   updateDoc,
-  where,
   writeBatch,
-  type DocumentData,
 } from 'firebase/firestore';
 import {
   db,
@@ -25,25 +20,21 @@ import {
   clampPastTimestampMillis,
   commitChunkedBatches,
   commitFirestoreWrite,
-  toMillis,
-  toNullableMillis,
   type BatchWriteOp,
 } from '../../../core/firebase/firestoreHelpers';
 import { useAppCore } from '../../../core/store/useAppCore';
 import { SHOPPING_COLLECTIONS } from '../config/collections';
-import {
-  buildBackupJson,
-  inspectShoppingBackupJson,
-  parseAndSanitizeBackupJson,
-} from '../services/backupService';
+import { useShoppingSubscriptions } from '../hooks/useShoppingSubscriptions';
+import { importShoppingBackupToFirestore } from '../services/backupImportService';
+import { buildBackupJson, inspectShoppingBackupJson } from '../services/backupService';
 import { syncProductionToDevelopment } from '../services/prodToDevSync';
+import { seedShoppingSampleData } from '../services/sampleDataService';
 import {
   DEFAULT_LOCATIONS,
   FIELD_LIMITS,
   type CatalogProduct,
   type ListEntry,
   type ShoppingList,
-  type UserSettings,
 } from '../types/shopping';
 import {
   makeEntryId,
@@ -68,7 +59,6 @@ interface ShoppingContextValue {
   lists: ShoppingList[];
   products: CatalogProduct[];
   entries: ListEntry[];
-  settings: UserSettings;
 
   // Product & Entry actions
   addProductToLists: (input: AddProductInput) => Promise<{ ok: boolean; productId?: string }>;
@@ -115,240 +105,30 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     pushToast,
   } = useAppCore();
 
-  const [cloudLists, setCloudLists] = useState<ShoppingList[]>([]);
-  const [cloudProducts, setCloudProducts] = useState<CatalogProduct[]>([]);
-  const [cloudEntries, setCloudEntries] = useState<ListEntry[]>([]);
-  const [cloudSettings, setCloudSettings] = useState<UserSettings>({
-    seededDefaults: false,
-  });
-  const [cloudLoadedFlags, setCloudLoadedFlags] = useState({
-    lists: false,
-    products: false,
-    entries: false,
-    settings: false,
-  });
-  const [serverSyncedFlags, setServerSyncedFlags] = useState({
-    lists: false,
-    products: false,
-    entries: false,
-    settings: false,
-  });
   const [isSyncingProdToDev, setIsSyncingProdToDev] = useState(false);
-
   const seedingRef = useRef<boolean>(false);
   const syncRunningRef = useRef<boolean>(false);
 
-  // Clear shopping domain state whenever the user signs out
-  useEffect(() => {
-    if (!user) {
-      setCloudLists([]);
-      setCloudProducts([]);
-      setCloudEntries([]);
-      setCloudSettings({ seededDefaults: false });
-      setCloudLoadedFlags({ lists: false, products: false, entries: false, settings: false });
-      setServerSyncedFlags({ lists: false, products: false, entries: false, settings: false });
-      seedingRef.current = false;
-      resetSyncMeta();
-    }
-  }, [user, resetSyncMeta]);
+  const handleUserSignedOut = useCallback(() => {
+    seedingRef.current = false;
+  }, []);
 
-  // =========================================================================
-  // Firestore Real-time Listeners (with IndexedDB offline cache & auto-retry)
-  // =========================================================================
-  useEffect(() => {
-    if (!isFirebaseConfigured || !user || !db) return;
-
-    const uid = user.uid;
-    const firestore = db;
-
-    const listsQuery = query(
-      collection(firestore, SHOPPING_COLLECTIONS.LISTS),
-      where('ownerId', '==', uid)
-    );
-    const productsQuery = query(
-      collection(firestore, SHOPPING_COLLECTIONS.PRODUCTS),
-      where('ownerId', '==', uid)
-    );
-    const entriesQuery = query(
-      collection(firestore, SHOPPING_COLLECTIONS.ENTRIES),
-      where('ownerId', '==', uid)
-    );
-    const settingsRef = doc(firestore, SHOPPING_COLLECTIONS.SETTINGS, uid);
-
-    let retryTimer: number | null = null;
-    const scheduleTransientRetry = () => {
-      if (typeof navigator !== 'undefined' && !navigator.onLine) {
-        return;
-      }
-      setDatabaseRestoring(true);
-      if (retryTimer === null) {
-        retryTimer = window.setTimeout(() => {
-          retryTimer = null;
-          retryConnection();
-        }, 6000);
-      }
-    };
-
-    const handleListenerError = (error: unknown, op: OperationType, path: string) => {
-      if (isTransientFirestoreUnavailable(error)) {
-        scheduleTransientRetry();
-        return;
-      }
-      handleFirestoreError(error, op, path);
-    };
-
-    setServerSyncedFlags({ lists: false, products: false, entries: false, settings: false });
-
-    // Preserve known timestamps across cache snapshots so pending writes never reshuffle order
-    const listTimeCache = new Map<string, { createdAt: number; updatedAt: number }>();
-    const productTimeCache = new Map<string, { createdAt: number; updatedAt: number }>();
-    const entryTimeCache = new Map<string, { createdAt: number; updatedAt: number }>();
-
-    const unsubLists = onSnapshot(
-      listsQuery,
-      { includeMetadataChanges: true },
-      (snapshot) => {
-        setDatabaseRestoring(false);
-        reportSyncMeta('shopping_lists', {
-          hasPendingWrites: snapshot.metadata.hasPendingWrites,
-          isFromCache: snapshot.metadata.fromCache,
-        });
-        const fallbackNow = Date.now();
-        const items: ShoppingList[] = snapshot.docs.map((d) => {
-          const data = d.data({ serverTimestamps: 'estimate' }) as DocumentData;
-          const prev = listTimeCache.get(d.id);
-          const createdAt = toMillis(data.createdAt, prev?.createdAt ?? fallbackNow);
-          const updatedAt = toMillis(data.updatedAt, prev?.updatedAt ?? createdAt);
-          listTimeCache.set(d.id, { createdAt, updatedAt });
-          return {
-            id: d.id,
-            ownerId: String(data.ownerId ?? uid),
-            name: String(data.name ?? ''),
-            color: sanitizeHexColor(String(data.color ?? '#059669')),
-            order: typeof data.order === 'number' ? data.order : 0,
-            createdAt,
-            updatedAt,
-          };
-        });
-        items.sort((a, b) => a.order - b.order || a.createdAt - b.createdAt);
-        setCloudLists(items);
-        setCloudLoadedFlags((prev) => ({ ...prev, lists: true }));
-        if (!snapshot.metadata.fromCache) {
-          setServerSyncedFlags((prev) => (prev.lists ? prev : { ...prev, lists: true }));
-        }
-      },
-      (error) => handleListenerError(error, OperationType.LIST, SHOPPING_COLLECTIONS.LISTS)
-    );
-
-    const unsubProducts = onSnapshot(
-      productsQuery,
-      { includeMetadataChanges: true },
-      (snapshot) => {
-        setDatabaseRestoring(false);
-        reportSyncMeta('shopping_products', {
-          hasPendingWrites: snapshot.metadata.hasPendingWrites,
-          isFromCache: snapshot.metadata.fromCache,
-        });
-        const fallbackNow = Date.now();
-        const items: CatalogProduct[] = snapshot.docs.map((d) => {
-          const data = d.data({ serverTimestamps: 'estimate' }) as DocumentData;
-          const prev = productTimeCache.get(d.id);
-          const createdAt = toMillis(data.createdAt, prev?.createdAt ?? fallbackNow);
-          const updatedAt = toMillis(data.updatedAt, prev?.updatedAt ?? createdAt);
-          productTimeCache.set(d.id, { createdAt, updatedAt });
-          return {
-            id: d.id,
-            ownerId: String(data.ownerId ?? uid),
-            name: String(data.name ?? ''),
-            normalizedName: String(
-              data.normalizedName ?? normalizeProductName(String(data.name ?? ''))
-            ),
-            isFavorite: Boolean(data.isFavorite),
-            lastCheckedAt: toNullableMillis(data.lastCheckedAt),
-            createdAt,
-            updatedAt,
-          };
-        });
-        setCloudProducts(items);
-        setCloudLoadedFlags((prev) => ({ ...prev, products: true }));
-        if (!snapshot.metadata.fromCache) {
-          setServerSyncedFlags((prev) => (prev.products ? prev : { ...prev, products: true }));
-        }
-      },
-      (error) => handleListenerError(error, OperationType.LIST, SHOPPING_COLLECTIONS.PRODUCTS)
-    );
-
-    const unsubEntries = onSnapshot(
-      entriesQuery,
-      { includeMetadataChanges: true },
-      (snapshot) => {
-        setDatabaseRestoring(false);
-        reportSyncMeta('shopping_entries', {
-          hasPendingWrites: snapshot.metadata.hasPendingWrites,
-          isFromCache: snapshot.metadata.fromCache,
-        });
-        const fallbackNow = Date.now();
-        const items: ListEntry[] = snapshot.docs.map((d) => {
-          const data = d.data({ serverTimestamps: 'estimate' }) as DocumentData;
-          const prev = entryTimeCache.get(d.id);
-          const createdAt = toMillis(data.createdAt, prev?.createdAt ?? fallbackNow);
-          const updatedAt = toMillis(data.updatedAt, prev?.updatedAt ?? createdAt);
-          entryTimeCache.set(d.id, { createdAt, updatedAt });
-          return {
-            id: d.id,
-            ownerId: String(data.ownerId ?? uid),
-            listId: String(data.listId ?? ''),
-            productId: String(data.productId ?? ''),
-            quantity: sanitizeQuantity(String(data.quantity ?? '1')),
-            createdAt,
-            updatedAt,
-          };
-        });
-        setCloudEntries(items);
-        setCloudLoadedFlags((prev) => ({ ...prev, entries: true }));
-        if (!snapshot.metadata.fromCache) {
-          setServerSyncedFlags((prev) => (prev.entries ? prev : { ...prev, entries: true }));
-        }
-      },
-      (error) => handleListenerError(error, OperationType.LIST, SHOPPING_COLLECTIONS.ENTRIES)
-    );
-
-    const unsubSettings = onSnapshot(
-      settingsRef,
-      { includeMetadataChanges: true },
-      (snapshot) => {
-        setDatabaseRestoring(false);
-        reportSyncMeta('shopping_settings', {
-          hasPendingWrites: snapshot.metadata.hasPendingWrites,
-          isFromCache: snapshot.metadata.fromCache,
-        });
-        if (snapshot.exists()) {
-          const data = snapshot.data({ serverTimestamps: 'estimate' }) as DocumentData;
-          setCloudSettings({
-            seededDefaults: Boolean(data.seededDefaults),
-          });
-        } else {
-          setCloudSettings({ seededDefaults: false });
-        }
-        setCloudLoadedFlags((prev) => ({ ...prev, settings: true }));
-        if (!snapshot.metadata.fromCache) {
-          setServerSyncedFlags((prev) => (prev.settings ? prev : { ...prev, settings: true }));
-        }
-      },
-      (error) =>
-        handleListenerError(error, OperationType.GET, `${SHOPPING_COLLECTIONS.SETTINGS}/${uid}`)
-    );
-
-    return () => {
-      if (retryTimer !== null) {
-        window.clearTimeout(retryTimer);
-      }
-      unsubLists();
-      unsubProducts();
-      unsubEntries();
-      unsubSettings();
-    };
-  }, [user, listenerEpoch, retryConnection, setDatabaseRestoring, reportSyncMeta]);
+  const {
+    cloudLists,
+    cloudProducts,
+    cloudEntries,
+    cloudSettings,
+    cloudLoadedFlags,
+    serverSyncedFlags,
+  } = useShoppingSubscriptions({
+    user,
+    listenerEpoch,
+    retryConnection,
+    setDatabaseRestoring,
+    reportSyncMeta,
+    resetSyncMeta,
+    onUserSignedOut: handleUserSignedOut,
+  });
 
   // =========================================================================
   // First-Run Default Locations Seeding (only after server state confirms empty)
@@ -429,7 +209,6 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const products = cloudProducts;
   const entries = cloudEntries;
-  const settings = cloudSettings;
   const isLoadingData =
     Boolean(user) &&
     (!cloudLoadedFlags.lists || !cloudLoadedFlags.products || !cloudLoadedFlags.entries);
@@ -909,12 +688,7 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   // Backup & Dev-Only Maintenance Tools
   // =========================================================================
   const exportBackupJson = useCallback(
-    (): string =>
-      buildBackupJson({
-        lists,
-        products,
-        entries,
-      }),
+    (): string => buildBackupJson({ lists, products, entries }),
     [lists, products, entries]
   );
 
@@ -930,117 +704,18 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         };
       }
 
-      const parsed = parseAndSanitizeBackupJson({
-        jsonText,
+      const result = await importShoppingBackupToFirestore({
+        db,
         uid: user.uid,
+        jsonText,
         existingLists: lists,
         existingProducts: products,
+        existingEntries: entries,
       });
-
-      if (!parsed.ok) {
-        return { ok: false, message: parsed.message };
+      if (result.ok) {
+        pushToast({ message: result.message, tone: 'success' });
       }
-
-      const existingListIds = new Set(lists.map((l) => l.id));
-      const existingProdIds = new Set(products.map((p) => p.id));
-      const existingEntryIds = new Set(entries.map((e) => e.id));
-
-      const stage1Ops: BatchWriteOp[] = [];
-      for (const l of parsed.lists) {
-        if (existingListIds.has(l.id)) {
-          stage1Ops.push((batch) =>
-            batch.update(doc(db!, SHOPPING_COLLECTIONS.LISTS, l.id), {
-              name: l.name,
-              color: l.color,
-              order: l.order,
-              updatedAt: serverTimestamp(),
-            })
-          );
-        } else {
-          stage1Ops.push((batch) =>
-            batch.set(doc(db!, SHOPPING_COLLECTIONS.LISTS, l.id), {
-              id: l.id,
-              ownerId: user.uid,
-              name: l.name,
-              color: l.color,
-              order: l.order,
-              createdAt: serverTimestamp(),
-              updatedAt: serverTimestamp(),
-            })
-          );
-        }
-      }
-
-      for (const p of parsed.products) {
-        if (existingProdIds.has(p.id)) {
-          stage1Ops.push((batch) =>
-            batch.update(doc(db!, SHOPPING_COLLECTIONS.PRODUCTS, p.id), {
-              name: p.name,
-              normalizedName: p.normalizedName,
-              isFavorite: p.isFavorite,
-              updatedAt: serverTimestamp(),
-            })
-          );
-        } else {
-          stage1Ops.push((batch) =>
-            batch.set(doc(db!, SHOPPING_COLLECTIONS.PRODUCTS, p.id), {
-              id: p.id,
-              ownerId: user.uid,
-              name: p.name,
-              normalizedName: p.normalizedName,
-              isFavorite: p.isFavorite,
-              lastCheckedAt:
-                p.lastCheckedAt !== null ? Timestamp.fromMillis(p.lastCheckedAt) : null,
-              createdAt: serverTimestamp(),
-              updatedAt: serverTimestamp(),
-            })
-          );
-        }
-      }
-
-      const stage2Ops: BatchWriteOp[] = parsed.entries.map((e) =>
-        existingEntryIds.has(e.id)
-          ? (batch) =>
-              batch.update(doc(db!, SHOPPING_COLLECTIONS.ENTRIES, e.id), {
-                quantity: e.quantity,
-                updatedAt: serverTimestamp(),
-              })
-          : (batch) =>
-              batch.set(doc(db!, SHOPPING_COLLECTIONS.ENTRIES, e.id), {
-                id: e.id,
-                ownerId: user.uid,
-                listId: e.listId,
-                productId: e.productId,
-                quantity: e.quantity,
-                createdAt: serverTimestamp(),
-                updatedAt: serverTimestamp(),
-              })
-      );
-
-      try {
-        await commitChunkedBatches(db, stage1Ops, {
-          operationType: OperationType.WRITE,
-          path: SHOPPING_COLLECTIONS.PRODUCTS,
-          awaitServerAck: true,
-        });
-        await commitChunkedBatches(db, stage2Ops, {
-          operationType: OperationType.WRITE,
-          path: SHOPPING_COLLECTIONS.ENTRIES,
-          awaitServerAck: true,
-        });
-      } catch (err) {
-        const transient = isTransientFirestoreUnavailable(err);
-        return {
-          ok: false,
-          message: transient
-            ? 'Se perdió la conexión con Firebase durante la importación. Inténtalo de nuevo.'
-            : 'No se pudo completar la importación en Firebase.',
-        };
-      }
-
-      const summary = `Importados ${parsed.lists.length} ubicaciones, ${parsed.products.length} productos y ${parsed.entries.length} pendientes.`;
-      pushToast({ message: summary, tone: 'success' });
-      return { ok: true, message: summary };
+      return result;
     },
     [lists, products, entries, user, pushToast]
   );
@@ -1085,84 +760,20 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, [user, pushToast, setDatabaseRestoring]);
 
   const loadSampleData = useCallback(async () => {
-    // Defense-in-depth: never seed sample data into production
     if (!isDevDatabase || !user || !db) return;
-
-    const sanAgus = lists.find((l) => normalizeProductName(l.name) === 'sanagus') ?? lists[0];
-    const sejas =
-      lists.find((l) => normalizeProductName(l.name) === 'sejas') ?? lists[1] ?? lists[0];
-
-    if (!sanAgus) {
+    const res = await seedShoppingSampleData({
+      db,
+      uid: user.uid,
+      lists,
+      products,
+      entries,
+      onAsyncError: handleAsyncSyncError,
+    });
+    if (res.reason === 'no-lists') {
       pushToast({ message: 'Crea al menos una ubicación primero.', tone: 'warning' });
-      return;
+    } else if (res.ok) {
+      pushToast({ message: 'Datos de ejemplo cargados.', tone: 'success' });
     }
-
-    const sampleItems: Array<{
-      name: string;
-      quantity: string;
-      listIds: string[];
-      isFavorite: boolean;
-      boughtAgoHours?: number;
-    }> = [
-      { name: 'Leche entera', quantity: '2 litros', listIds: [sanAgus.id], isFavorite: true },
-      { name: 'Pan de masa madre', quantity: '1', listIds: [sanAgus.id], isFavorite: true },
-      { name: 'Huevos camperos', quantity: '12', listIds: [sanAgus.id, sejas.id], isFavorite: true },
-      { name: 'Tomates de rama', quantity: '1 kg', listIds: [sejas.id], isFavorite: false },
-      { name: 'Aceite de oliva virgen extra', quantity: '1', listIds: [sejas.id], isFavorite: true },
-      { name: 'Carne picada mixta', quantity: '500g', listIds: [sanAgus.id], isFavorite: false },
-      { name: 'Yogur natural', quantity: '4', listIds: [sejas.id], isFavorite: true },
-      { name: 'Café en grano', quantity: '1', listIds: [], isFavorite: true, boughtAgoHours: 3 },
-      { name: 'Detergente lavadora', quantity: '1', listIds: [], isFavorite: false, boughtAgoHours: 18 },
-      { name: 'Plátanos de Canarias', quantity: '1 kg', listIds: [], isFavorite: true, boughtAgoHours: 48 },
-    ];
-
-    const uid = user.uid;
-    const now = Date.now();
-    const batch = writeBatch(db);
-    const existingNormMap = new Map(products.map((p) => [p.normalizedName, p]));
-    const existingEntrySet = new Set(entries.map((e) => e.id));
-
-    for (const item of sampleItems) {
-      const norm = normalizeProductName(item.name);
-      let productId = existingNormMap.get(norm)?.id;
-      if (!productId) {
-        productId = makeSafeId('prd', uid);
-        const checkedMs = item.boughtAgoHours ? now - item.boughtAgoHours * 3600 * 1000 : null;
-        batch.set(doc(db, SHOPPING_COLLECTIONS.PRODUCTS, productId), {
-          id: productId,
-          ownerId: uid,
-          name: item.name,
-          normalizedName: norm,
-          isFavorite: item.isFavorite,
-          lastCheckedAt: checkedMs ? Timestamp.fromMillis(checkedMs) : null,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      }
-
-      for (const lid of Array.from(new Set(item.listIds))) {
-        const entryId = makeEntryId(lid, productId);
-        if (!existingEntrySet.has(entryId)) {
-          batch.set(doc(db, SHOPPING_COLLECTIONS.ENTRIES, entryId), {
-            id: entryId,
-            ownerId: uid,
-            listId: lid,
-            productId,
-            quantity: sanitizeQuantity(item.quantity),
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-        }
-      }
-    }
-
-    await commitFirestoreWrite(
-      batch.commit(),
-      OperationType.WRITE,
-      SHOPPING_COLLECTIONS.PRODUCTS,
-      handleAsyncSyncError
-    );
-    pushToast({ message: 'Datos de ejemplo cargados.', tone: 'success' });
   }, [lists, products, entries, user, pushToast, handleAsyncSyncError]);
 
   const value = useMemo<ShoppingContextValue>(
@@ -1171,7 +782,6 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       lists,
       products,
       entries,
-      settings,
       addProductToLists,
       checkOffEntry,
       updateEntryQuantity,
@@ -1195,7 +805,6 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       lists,
       products,
       entries,
-      settings,
       addProductToLists,
       checkOffEntry,
       updateEntryQuantity,

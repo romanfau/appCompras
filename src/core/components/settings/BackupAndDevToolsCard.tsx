@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Database, Download, RefreshCw, Sparkles, Upload } from 'lucide-react';
+import { Database, Download, RefreshCw, Sparkles, Upload, Wrench } from 'lucide-react';
 import { APP_CONFIG } from '../../config/appConfig';
 import {
   firestoreDatabaseId,
@@ -19,9 +19,7 @@ interface PendingJsonImport {
 }
 
 export interface BackupAndDevToolsCardProps {
-  /** Optional 1-based section number automatically assigned by CoreSettingsLayout. */
-  sectionNumber?: number;
-  /** Section heading without leading number (defaults to "Otros ajustes y mantenimiento"). */
+  /** Card title (defaults to "Respaldo y Mantenimiento"). */
   sectionTitle?: string;
   /** Short domain description for JSON backup export/import. */
   backupDescription?: string;
@@ -45,13 +43,11 @@ export interface BackupAndDevToolsCardProps {
 
 /**
  * Reusable, domain-agnostic template card:
- * JSON Backup Export/Import + dev-only Production -> Development clean database
- * copy + optional dev-only sample data loader.
+ * JSON Backup Export/Import subcards + dev-only maintenance subcard.
  */
 export const BackupAndDevToolsCard: React.FC<BackupAndDevToolsCardProps> = ({
-  sectionNumber,
-  sectionTitle = 'Otros ajustes y mantenimiento',
-  backupDescription = 'Exporta o restaura tus datos en formato JSON.',
+  sectionTitle = 'Respaldo y Mantenimiento',
+  backupDescription = 'Descarga una copia de seguridad completa de tus datos en formato JSON.',
   exportBackupJson,
   inspectBackupJson,
   importBackupJson,
@@ -119,123 +115,149 @@ export const BackupAndDevToolsCard: React.FC<BackupAndDevToolsCardProps> = ({
     }
   };
 
+  const showDevTools = isDevDatabase && (canSyncProdToDev || Boolean(onLoadSampleData));
+
   return (
     <SettingsSection
       id="settings-other-heading"
-      number={sectionNumber}
+      icon={<Database className="w-4 h-4 sm:w-5 sm:h-5 text-accent-600 shrink-0" />}
       title={sectionTitle}
       subtitle={
         isDevDatabase
-          ? 'Copias de seguridad JSON y herramientas de desarrollo.'
+          ? 'Copias de seguridad JSON y herramientas exclusivas de desarrollo.'
           : 'Copias de seguridad JSON para exportar o restaurar tus datos.'
       }
     >
-
-      <div className="rounded-xl bg-white border border-slate-200 shadow-xs p-4 space-y-4">
-        {/* Backup Export / Import */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <p className="text-xs font-bold text-slate-700">Copia de seguridad (JSON)</p>
-            <p className="text-[11px] text-slate-500">{backupDescription}</p>
+      {/* Backup Export & Import Subcards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <button
+          type="button"
+          onClick={handleExport}
+          className="p-3 sm:p-3.5 bg-slate-50 hover:bg-slate-100/80 border border-slate-200 rounded-xl text-left transition flex flex-col justify-between gap-1.5 cursor-pointer"
+        >
+          <div className="flex items-center gap-2 text-accent-700 font-bold text-xs sm:text-sm">
+            <Download className="w-4 h-4 shrink-0" />
+            <span>Exportar copia (JSON)</span>
           </div>
-          <div className="flex flex-wrap gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={handleExport}
-              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors whitespace-nowrap cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5 text-accent-600" />
-              <span>Exportar JSON</span>
-            </button>
-            <button
-              type="button"
-              disabled={!isOnline || isImporting}
-              title={
-                !isOnline
-                  ? 'Conéctate a internet para importar una copia de seguridad'
-                  : 'Importar datos desde un archivo JSON'
-              }
-              onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:bg-slate-100 disabled:text-slate-400 px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors whitespace-nowrap cursor-pointer"
-            >
-              {isImporting ? (
-                <RefreshCw className="w-3.5 h-3.5 animate-spin text-slate-500" />
-              ) : (
-                <Upload className="w-3.5 h-3.5 text-slate-500" />
-              )}
-              <span>{isImporting ? 'Importando...' : 'Importar JSON'}</span>
-            </button>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="application/json,.json"
-              onChange={(e) => void handleSelectImportFile(e)}
-              className="hidden"
-            />
-          </div>
-        </div>
+          <p className="text-[11px] text-slate-500 leading-relaxed">{backupDescription}</p>
+        </button>
 
-        {/* Dev-only: Clean copy from Production -> Development */}
-        {isDevDatabase && canSyncProdToDev && (
-          <div className="pt-3.5 border-t border-slate-100 space-y-2">
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <p className="text-xs font-bold text-slate-700">
-                  Copiar datos de producción a desarrollo
+        <button
+          type="button"
+          disabled={!isOnline || isImporting}
+          title={
+            !isOnline
+              ? 'Conéctate a internet para importar una copia de seguridad'
+              : 'Importar datos desde un archivo JSON'
+          }
+          onClick={() => fileInputRef.current?.click()}
+          className="p-3 sm:p-3.5 bg-slate-50 hover:bg-slate-100/80 disabled:opacity-55 disabled:cursor-not-allowed border border-slate-200 rounded-xl text-left transition flex flex-col justify-between gap-1.5 cursor-pointer"
+        >
+          <div className="flex items-center gap-2 text-slate-800 font-bold text-xs sm:text-sm">
+            {isImporting ? (
+              <RefreshCw className="w-4 h-4 shrink-0 animate-spin text-accent-600" />
+            ) : (
+              <Upload className="w-4 h-4 shrink-0 text-slate-600" />
+            )}
+            <span>{isImporting ? 'Importando copia...' : 'Restaurar copia (JSON)'}</span>
+          </div>
+          <p className="text-[11px] text-slate-500 leading-relaxed">
+            Carga un archivo JSON exportado previamente para fusionar o restaurar tus datos.
+          </p>
+        </button>
+
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="application/json,.json"
+          onChange={(e) => void handleSelectImportFile(e)}
+          className="hidden"
+        />
+      </div>
+
+      {/* Dev-only Maintenance Subcard */}
+      {showDevTools && (
+        <div className="p-3 sm:p-3.5 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
+          <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+            <Wrench className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+            <span>Herramientas de desarrollo</span>
+          </div>
+
+          {canSyncProdToDev && (
+            <div className="space-y-2">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div>
+                  <p className="text-xs font-bold text-slate-800">
+                    Copiar datos de producción a desarrollo
+                  </p>
+                  <p className="text-[11px] text-slate-500">
+                    Limpia{' '}
+                    <span className="font-mono font-semibold text-slate-700">
+                      {firestoreDatabaseId}
+                    </span>{' '}
+                    y copia exactamente los datos de{' '}
+                    <span className="font-mono font-semibold text-slate-700">
+                      {PROD_FIRESTORE_DATABASE_ID}
+                    </span>{' '}
+                    sin modificar producción.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={!isOnline || isSyncingProdToDev}
+                  onClick={() => setConfirmSyncProdToDev(true)}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-accent-600 hover:bg-accent-500 disabled:bg-slate-200 disabled:text-slate-400 px-3 py-1.5 text-xs font-bold text-white shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  {isSyncingProdToDev ? (
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Database className="w-3.5 h-3.5" />
+                  )}
+                  <span>{isSyncingProdToDev ? 'Copiando...' : 'Copiar ahora'}</span>
+                </button>
+              </div>
+              {syncFeedback && (
+                <p
+                  className={`text-[11px] rounded-lg px-2.5 py-1.5 ${
+                    syncFeedback.ok
+                      ? 'bg-accent-50 text-accent-800 border border-accent-200/70'
+                      : 'bg-white text-slate-600 border border-slate-200'
+                  }`}
+                >
+                  {syncFeedback.message}
                 </p>
+              )}
+            </div>
+          )}
+
+          {onLoadSampleData && (
+            <div
+              className={`${
+                canSyncProdToDev ? 'pt-3 border-t border-slate-200/80 ' : ''
+              }flex flex-col sm:flex-row sm:items-center justify-between gap-2.5`}
+            >
+              <div>
+                <p className="text-xs font-bold text-slate-800">Datos de prueba</p>
                 <p className="text-[11px] text-slate-500">
-                  Limpia <span className="font-mono">{firestoreDatabaseId}</span> y copia
-                  exactamente los datos de{' '}
-                  <span className="font-mono">{PROD_FIRESTORE_DATABASE_ID}</span> sin modificar
-                  producción.
+                  {sampleDataDescription.replace(/\.+$/, '')} en{' '}
+                  <span className="font-mono font-semibold text-slate-700">
+                    {firestoreDatabaseId}
+                  </span>
+                  .
                 </p>
               </div>
               <button
                 type="button"
-                disabled={!isOnline || isSyncingProdToDev}
-                onClick={() => setConfirmSyncProdToDev(true)}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-accent-600 hover:bg-accent-500 disabled:bg-slate-200 disabled:text-slate-400 px-3 py-1.5 text-xs font-bold text-white shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                onClick={() => void onLoadSampleData()}
+                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100/70 px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
-                {isSyncingProdToDev ? (
-                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <Database className="w-3.5 h-3.5" />
-                )}
-                <span>{isSyncingProdToDev ? 'Copiando...' : 'Copiar ahora'}</span>
+                <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                <span>Cargar ejemplo</span>
               </button>
             </div>
-            {syncFeedback && (
-              <p
-                className={`text-[11px] rounded-lg px-2.5 py-1.5 ${
-                  syncFeedback.ok
-                    ? 'bg-accent-50 text-accent-800 border border-accent-200/70'
-                    : 'bg-slate-50 text-slate-600 border border-slate-200'
-                }`}
-              >
-                {syncFeedback.message}
-              </p>
-            )}
-          </div>
-        )}
-
-        {/* Dev-only: Optional Sample Data Loader */}
-        {isDevDatabase && onLoadSampleData && (
-          <div className="pt-3.5 border-t border-slate-100 flex items-center justify-between gap-3">
-            <div>
-              <p className="text-xs font-bold text-slate-700">Datos de prueba</p>
-              <p className="text-[11px] text-slate-500">{sampleDataDescription}</p>
-            </div>
-            <button
-              type="button"
-              onClick={() => void onLoadSampleData()}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-              <span>Cargar ejemplo</span>
-            </button>
-          </div>
-        )}
-      </div>
+          )}
+        </div>
+      )}
 
       {/* Confirmation dialog before importing JSON into the active database */}
       <ConfirmDialog

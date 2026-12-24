@@ -30,9 +30,24 @@ export function sanitizeQuantity(raw: string | undefined | null): string {
 }
 
 /**
+ * Increments or decrements a numeric or leading-integer quantity (e.g. "1", "2 litros").
+ */
+export function stepQuantity(current: string, delta: 1 | -1): string {
+  const trimmed = current.trim();
+  const match = trimmed.match(/^(\d+)(\s+\S.*)?$/);
+  if (match) {
+    const num = Number.parseInt(match[1], 10);
+    const suffix = match[2] ?? '';
+    const next = Math.max(1, num + delta);
+    return `${next}${suffix}`;
+  }
+  return delta > 0 ? '2' : '1';
+}
+
+/**
  * Strict quantity display rule:
  * - If quantity is exactly "1", show ONLY product name (e.g., "Leche").
- * - Otherwise, show concatenated with parentheses (e.g., "Leche (2)", "Carne picada (500g)").
+ * - Otherwise, show concatenated with parentheses (e.g., "Leche (2)", "Carne picada (500 g)").
  */
 export function formatProductDisplay(name: string, quantity: string): {
   showQuantity: boolean;
@@ -95,6 +110,21 @@ export function formatRelativeTimeEs(timestampMs: number | null): string {
     day: 'numeric',
     month: 'short',
   }).format(new Date(timestampMs));
+}
+
+/**
+ * Always displays an explicit Spanish short date with year (e.g. "21 nov 2026")
+ * instead of relative phrases like "Hace 4 días".
+ */
+export function formatShortDateEs(timestampMs: number | null): string {
+  if (!timestampMs) return 'Sin tachar todavía';
+  return new Intl.DateTimeFormat('es-ES', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  })
+    .format(new Date(timestampMs))
+    .replace(/\./g, '');
 }
 
 export function compareAlphaEs(a: string, b: string): number {

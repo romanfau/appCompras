@@ -3,11 +3,15 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  ACCENT_PRESET_LIST,
   ACCENT_THEMES,
+  findAccentPresetByHex,
+  getAccentToneVariants,
   getDefaultAccentPreset,
   isValidAccentPreset,
   type AccentShade,
 } from '../src/core/theme/accentThemes';
+import { LOCATION_COLORS, pickNextLocationColor } from '../src/features/shopping/types/shopping';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 
@@ -246,4 +250,50 @@ test('public/ contains no orphaned AI Studio scratch images that bloat PWA preca
     'public/assets/aistudio/ must not exist so unused images are not precached by Workbox'
   );
 });
+
+test('accent presets and location colors share the exact 8 high-contrast colors (with black instead of slate) and tone fallback > 8', () => {
+  const expectedOrder = ['emerald', 'blue', 'amber', 'violet', 'teal', 'rose', 'indigo', 'black'];
+  assert.deepEqual(
+    ACCENT_PRESET_LIST.map((p) => p.id),
+    expectedOrder,
+    'ACCENT_PRESET_LIST must contain the 8 unified presets in high-contrast order ending in black'
+  );
+  assert.equal(isValidAccentPreset('slate'), false, 'Legacy slate preset must be replaced by black');
+  assert.equal(isValidAccentPreset('black'), true, 'Monochrome black preset must be valid');
+
+  assert.equal(LOCATION_COLORS.length, ACCENT_PRESET_LIST.length);
+  for (let i = 0; i < ACCENT_PRESET_LIST.length; i += 1) {
+    assert.equal(LOCATION_COLORS[i].id, ACCENT_PRESET_LIST[i].id);
+    assert.equal(LOCATION_COLORS[i].hex.toLowerCase(), ACCENT_PRESET_LIST[i].swatch.toLowerCase());
+    assert.equal(LOCATION_COLORS[i].label, ACCENT_PRESET_LIST[i].label);
+
+    const tones = getAccentToneVariants(ACCENT_PRESET_LIST[i].id);
+    assert.equal(tones.length, 3, `Preset ${ACCENT_PRESET_LIST[i].id} must expose 3 tone variants`);
+    assert.equal(
+      new Set(tones.map((t) => t.hex.toLowerCase())).size,
+      3,
+      `Preset ${ACCENT_PRESET_LIST[i].id} tone variants must be distinct`
+    );
+    for (const tone of tones) {
+      assert.equal(findAccentPresetByHex(tone.hex), ACCENT_PRESET_LIST[i].id);
+    }
+  }
+
+  // First 8 locations receive distinct base colors in order
+  const assigned: string[] = [];
+  for (let i = 0; i < LOCATION_COLORS.length; i += 1) {
+    const next = pickNextLocationColor(assigned);
+    assert.equal(next.toLowerCase(), LOCATION_COLORS[i].hex.toLowerCase());
+    assigned.push(next);
+  }
+
+  // 9th location automatically receives a distinct tone variant not in the 8 base colors
+  const ninth = pickNextLocationColor(assigned);
+  assert.ok(
+    !assigned.map((c) => c.toLowerCase()).includes(ninth.toLowerCase()),
+    '9th location color must be a distinct tone variant'
+  );
+  assert.ok(findAccentPresetByHex(ninth) !== null, '9th location tone must belong to a valid accent family');
+});
+
 

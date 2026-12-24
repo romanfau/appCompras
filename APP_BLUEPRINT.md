@@ -5,7 +5,7 @@
 > 1. **Replicar `appCompras` íntegramente** (usando las Partes I, II y III).
 > 2. **Construir una aplicación nueva con otro dominio** manteniendo exactamente la misma arquitectura, estilo visual, motor PWA offline, seguridad Firebase y lecciones aprendidas: conserva la **Parte I** y la **Parte III**, y sustituye únicamente la **Parte II** definiendo el nuevo dominio con la misma estructura.
 >
-> **Estado de referencia**: `appCompras v1.1.1` · **Mantenimiento**: actualizar la Parte III cada vez que se descubra o resuelva un fallo relevante para evitar repetirlo en futuras apps.
+> **Estado de referencia**: `appCompras v1.2.0` · **Mantenimiento**: actualizar la Parte III cada vez que se descubra o resuelva un fallo relevante para evitar repetirlo en futuras apps.
 
 ---
 
@@ -27,9 +27,9 @@ Todo lo descrito en esta parte es **independiente del dominio** y vive aislado e
 
 Toda la parametrización de marca, PWA, tema, acceso y bases de datos se centraliza en `/app.identity.json`, consumido tanto en tiempo de compilación (`vite.config.ts`) como en tiempo de ejecución (`src/core/config/appConfig.ts`):
 
-- **Identidad y textos**: `appName`, `devAppName`, `shortName` (<= 12 caracteres), `devShortName` (<= 12 caracteres), `titleSubtitle`, `description` (SEO / OpenGraph / `metadata.json`), `manifestDescription` (texto mostrado al instalar la PWA y en Configuración), `productionUrl`, `lang`.
+- **Identidad y textos**: `appName`, `devAppName`, `shortName` (<= 12 caracteres), `devShortName` (<= 12 caracteres), `titleSubtitle`, `description` (SEO / OpenGraph / `metadata.json`), `manifestDescription` (texto mostrado al instalar la PWA, en la pantalla de inicio de sesión y en Configuración), `productionUrl`, `lang`.
 - **Aislamiento de prefijos**: `storagePrefix` (claves de `localStorage`) y `collectionPrefix` (prefijo obligatorio para todas las colecciones Firestore dentro de un proyecto compartido).
-- **Tema de acento**: `theme.accentPreset` (`emerald`, `blue`, `indigo`, `violet`, `teal`, `amber`, `rose`, `slate`), `themeColor`, `backgroundColor`, `accentColor`.
+- **Tema de acento**: `theme.accentPreset` (`emerald`, `blue`, `amber`, `violet`, `teal`, `rose`, `indigo`, `black`), `themeColor`, `backgroundColor`, `accentColor`.
 - **Control de acceso**: `authorizedEmails` (0 correos = cualquier cuenta de Google verificada con datos privados por UID; 1 correo = uso exclusivo; 2+ correos = acceso restringido multiusuario). Debe coincidir exactamente con `authorizedEmails()` en `firestore.rules`.
 - **Bases de datos Firebase**: `firebase.managedProjectId`, `firebase.prodDatabaseId`, `firebase.devDatabaseId`.
 
@@ -45,46 +45,51 @@ Regla estricta verificada por test automático: **`/src/core/` nunca puede impor
 | `firebase/firestoreHelpers.ts` | `commitFirestoreWrite` (resolución optimista < 450 ms para respuesta instantánea offline con captura segura de errores diferidos) y `commitChunkedBatches` (lotes seguros de <= 350 operaciones). |
 | `utils/timeHelpers.ts` | `clampPastTimestampMillis` sin dependencias del SDK Firebase (importable en tests puros de Node). |
 | `utils/appUrl.ts` | Recuerda la última URL online en `localStorage` para mostrarla en Configuración incluso sin cobertura. |
-| `store/useAppCore.tsx` | `AppCoreProvider`: estado de sesión Google + lista blanca, cola global de toasts con soporte *Deshacer*, agregación de estado `hasPendingWrites`/`isFromCache`, recuperación de restauración de BD y reconexión automática al recuperar red. |
+| `store/useAppCore.tsx` | `AppCoreProvider`: estado de sesión Google + lista blanca (con borrado automático de cuentas recién creadas no autorizadas), cola global de toasts con soporte *Deshacer*, agregación de estado `hasPendingWrites`/`isFromCache`, recuperación de restauración de BD y reconexión automática al recuperar red. |
 | `pwa/pwaUpdateManager.ts` | Registro del Service Worker en modo `prompt`, comprobación activa de `/version.json` + SW al arrancar, volver a la pestaña, recuperar foco y reconectar; activación en 1 clic con limpieza segura de precache obsoleto si hace falta. |
-| `theme/accentThemes.ts` | 8 paletas completas (`50..950`) aplicadas antes del primer pintado mediante variables CSS (`--accent-*` enlazadas a Tailwind v4 con `@theme inline`) y override local en dispositivo. |
+| `theme/accentThemes.ts` | 8 paletas completas (`50..950`) en orden de alto contraste (incluyendo `black` monocromo en lugar de `slate`), variantes de 3 tonos por familia (`getAccentToneVariants`, `findAccentPresetByHex`), aplicación antes del primer pintado con `--accent-*` (Tailwind v4 `@theme inline`) y override local en dispositivo. |
 | `services/genericBackupService.ts` | Motor genérico de exportación/importación JSON versionada con límite de 5 MB, límite de 5000 registros e inspección previa para confirmación. |
 | `services/genericProdToDevSync.ts` | Motor genérico de copia limpia unidireccional Producción → Desarrollo por fases (borrado hijo→padre y escritura padre→hijo respetando integridad referencial). |
-| `components/CoreLayout.tsx` | Carcasa completa: splash de hidratación de sesión, puerta `<LoginView />`, cabecera oscura fija, banner de actualización PWA, banner offline, aviso de restauración de BD (solo online), contenedor `<main>` y `<ToastContainer />`. |
-| `components/settings/` | `CoreSettingsLayout` + `SettingsSection` + `AccountAndSystemCard` (Sección 1 fija: cuenta, identidad/versión/`manifestDescription`, red/PWA/IndexedDB, infraestructura Firebase, selector de acento e instalación PWA) + `BackupAndDevToolsCard` (Sección final auto-numerada: backup JSON y herramientas exclusivas de dev). |
-| `components/` auxiliares | `LoginView`, `ConnectivityBadge` + `OfflineBanner`, `UpdateAvailableBanner`, `PWAInstallButton`, `ToastContainer`, `ConfirmDialog`, `ErrorBoundary`. |
+| `components/CoreLayout.tsx` | Carcasa completa: splash de hidratación de sesión, puerta `<LoginView />`, cabecera oscura fija con ranura `subHeader` fija pegada debajo, banner de actualización PWA, banner offline, aviso de restauración de BD (solo online), contenedor `<main>` y `<ToastContainer />`. |
+| `components/settings/` | `CoreSettingsLayout` + `SettingsSection` + `AccountAndSystemCard` (Sección 1 fija: cuenta, identidad/versión/`manifestDescription`, red/PWA/IndexedDB, infraestructura Firebase, selector de acento e instalación PWA) + `BackupAndDevToolsCard` (Sección final: backup JSON y herramientas exclusivas de dev). |
+| `components/` auxiliares | `LoginView` (muestra nombre, versión, `manifestDescription` y acceso con Google), `ConnectivityBadge` + `OfflineBanner`, `UpdateAvailableBanner`, `PWAInstallButton`, `ToastContainer`, `ConfirmDialog`, `ErrorBoundary`. |
 
 ### Capa 2 — Dominio particular (`/src/features/<dominio>/`)
 Cada nueva app implementa únicamente su carpeta de dominio con esta estructura:
 - `config/collections.ts`: nombres de colecciones construidos con `collectionName(...)`.
 - `types/<dominio>.ts`: interfaces TypeScript y constantes `FIELD_LIMITS` sincronizadas con `firebase-blueprint.json` y `firestore.rules`.
-- `utils/`: normalización, sanitización, formato y preferencias locales.
-- `services/`: adaptadores de dominio sobre `genericBackupService` y `genericProdToDevSync`.
-- `store/`: Provider de dominio que consume `useAppCore()`.
-- `components/`: vistas principales, modales/hojas y `<SettingsView />` declarativo sobre `<CoreSettingsLayout />`.
+- `utils/`: normalización, sanitización, formato y preferencias locales (`viewPrefs.ts`).
+- `hooks/`: suscripciones en tiempo real a Firestore aisladas del store principal.
+- `services/`: adaptadores de dominio sobre `genericBackupService`, `genericProdToDevSync`, importación en Firestore y datos de prueba dev.
+- `store/`: Provider de dominio que consume `useAppCore()` y expone estado y acciones CRUD limpias.
+- `components/`: vistas principales, subcomponentes reutilizables, modales/hojas y `<SettingsView />` declarativo sobre `<CoreSettingsLayout />`.
 
 ## 4. Guía Visual y de Experiencia de Usuario (UX)
 
-- **Tipografía**: `Plus Jakarta Sans` para títulos y marca (`.font-display`), `DM Sans` para interfaz y cuerpo.
+- **Tipografía y densidad**:
+  - **Fuentes web fijas (Google Fonts)**: `Plus Jakarta Sans` para títulos y marca (`.font-display`) y `DM Sans` para interfaz y cuerpo, cacheadas offline por Workbox (`CacheFirst`). Preferir fuentes web fijas frente a fuentes del sistema asegura identidad visual coherente entre apps derivadas y métricas idénticas (anchos y saltos de línea) en Android, iOS y escritorio.
+  - **Densidad base y palancas de compacidad**: la escala y espaciados por defecto priorizan el uso táctil cómodo en móvil (como en `appCompras`). Si una app o vista futura requiere mayor densidad de información (p. ej. inventarios o tablas de existencias), ajustar tamaño de fuente, interlineado y rellenos (`padding`) sobre estas mismas fuentes fijas —o una alternativa web ligeramente más estrecha como `Inter`— en lugar de recurrir a fuentes del sistema, y aplicar `tabular-nums` en cantidades, contadores y fechas para alinear cifras en columna sin añadir una tercera familia monoespaciada.
 - **Superficies y contraste**: fondo claro neutro (`bg-slate-50`), tarjetas blancas limpias (`bg-white border border-slate-200 rounded-xl shadow-xs`), cabecera fija oscura (`bg-slate-900 text-white`) y botones principales con el color de acento (`bg-accent-600 hover:bg-accent-500 text-white`).
 - **Distinción visual Dev vs Prod**:
   - **Producción**: nombre de la app en blanco y versión discreta (`text-slate-400`); herramientas de desarrollo ocultas.
   - **Desarrollo**: nombre `devAppName` y versión envueltos en resaltado suave del color de acento (`bg-accent-100 text-accent-950 border-accent-200/90`, versión en `text-accent-700`); herramientas de desarrollo visibles únicamente en Configuración.
 - **Navegación y Configuración**:
   - Acceso a Configuración exclusivamente mediante el **avatar del usuario** (y opcionalmente tocando el indicador de conectividad), evitando recargar la cabecera con iconos extra.
-  - Barra de subnavegación compacta dentro de tarjeta blanca bajo la cabecera.
-  - Pestaña de Configuración siempre estructurada con `<CoreSettingsLayout />`:
-    - `1.` Cuenta, Sincronización y Aplicación (núcleo).
-    - `2..N.` Secciones de gestión específicas del dominio (numeradas automáticamente).
-    - `N+1.` Otros ajustes y mantenimiento (Backup JSON + herramientas dev).
+  - Subcabecera fija (`sticky`) compacta pegada bajo la cabecera oscura (`subHeader` en `<CoreLayout />`) con navegación, filtro y orden siempre visibles.
+  - Pestaña de Configuración estructurada con `<CoreSettingsLayout />` en 3 tarjetas blancas sin numerar con subtarjetas interiores (`bg-slate-50`):
+    - **Cuenta, Aplicación y Apariencia** (núcleo: cuenta, identidad/versión, red/PWA/Firebase, color de acento e instalación PWA).
+    - **Gestión específica del dominio** (subtarjetas propias de la app).
+    - **Respaldo y Mantenimiento** (Backup JSON + herramientas dev).
 - **Mobile-first y accesibilidad**:
   - Botón flotante principal en la zona del pulgar en móvil (`sm:hidden`) y botón integrado en barra superior en escritorio.
+  - Modales y hojas con entrada de texto anclados en la **parte superior en móvil** (`items-start sm:items-center pt-4 max-h-[calc(100dvh-2rem)]`) para que el teclado virtual nunca tape los campos, y con botones de acción (`Cancelar` + acción principal) alineados consistentemente a la izquierda.
   - Áreas táctiles generosas (`min-h-[40px]` / filas `min-h-[52px]`), cierre con tecla `Escape` en modales/sheets (`useEscapeKey`) y envío con `Enter` en formularios y ediciones en línea.
   - Confirmación explícita (`ConfirmDialog`) antes de acciones destructivas (`destructive={true}`) o importaciones (`destructive={false}`).
 
 ## 5. Seguridad, Aislamiento de Entornos y Despliegue
 
 - **Aislamiento obligatorio Dev / Prod**: `firebase-applet-config.json` apunta siempre a la base de desarrollo. `isDevelopmentRuntime()` fuerza la base dev en `localhost`, `127.0.0.1`, `*.local`, `ais-dev-*`, `ais-pre-*` y `*.ai.studio` incluso si hubiera una variable de entorno equivocada.
+- **Control de acceso y limpieza automática de cuentas**: cuando hay lista blanca en `authorizedEmails`, cualquier intento con una cuenta Google no autorizada se rechaza antes de montar listeners de Firestore; si la cuenta se creó en ese mismo intento (`isNewUser === true`), se elimina automáticamente de Firebase Authentication (`deleteUser`) antes de cerrar sesión, protegiendo las cuentas preexistentes de otras apps en el proyecto compartido.
 - **Reglas de Firestore por defecto cerradas**: `match /{document=**} { allow read, write: if false; }`. Solo se abren las colecciones prefijadas de la app, con validación estricta de esquema (`hasAll` + `hasOnly`), tamaños máximos, tipos, inmutabilidad de campos clave (`id`, `ownerId`, `createdAt`) y marcas de tiempo del servidor (`request.time`).
 - **Despliegue y caché HTTP (`firebase.json`)**:
   - `Cache-Control: no-cache, no-store, must-revalidate` en `"/"` y `"/@(index.html|sw.js|registerSW.js|manifest.webmanifest|version.json)"`.
@@ -115,7 +120,7 @@ Representa cada tienda o lista física donde se compra.
 - `id`: string (`lst_<uid8>_<rand>` o `lst_<uid8>_<slug>`, máx. 128 chars, `^[a-zA-Z0-9_-]+$`).
 - `ownerId`: UID del propietario (inmutable).
 - `name`: nombre visible (1–60 chars, único por usuario tras normalización).
-- `color`: color hexadecimal exacto (`^#[0-9a-fA-F]{6}$`, elegido de 10 colores curados).
+- `color`: color hexadecimal exacto (`^#[0-9a-fA-F]{6}$`, elegido de la paleta unificada de 8 colores de acento en orden de alto contraste —incluyendo `black` para modo blanco y negro— y con tonos claro/base/oscuro para diferenciar más de 8 ubicaciones).
 - `order`: entero (`0` a `10000`) que define el orden en pestañas y gestión.
 - `createdAt`, `updatedAt`: timestamps de servidor.
 
@@ -135,7 +140,7 @@ Vincula un producto del catálogo con una ubicación real concreta mientras est�
 - `ownerId`: UID del propietario (inmutable).
 - `listId`: referencia obligatoria a un documento existente en `appCompras_lists` del mismo usuario (inmutable).
 - `productId`: referencia obligatoria a un documento existente en `appCompras_products` del mismo usuario (inmutable).
-- `quantity`: cantidad en texto libre (1–40 chars; por defecto `"1"`, ej. `"2"`, `"500g"`, `"2 litros"`).
+- `quantity`: cantidad en texto libre (1–40 chars; por defecto `"1"`, ej. `"2"`, `"500 g"`, `"2 litros"`).
 - `createdAt`, `updatedAt`: timestamps de servidor.
 
 ### 2.4 `appCompras_settings` (`UserSettings`) — Estado interno de inicialización
@@ -175,16 +180,37 @@ User (Firebase Auth uid) 1 ──────── 1 UserSettings (appCompras_s
 
 ## 5. Vistas y Flujos Principales
 
-- **Barra de subnavegación**: chips de `Todo` (con contador total), cada ubicación real con su color y contador propio, `Favoritos (N)` y el botón principal `+ Añadir producto`. Recuerda la última vista visitada en `localStorage`.
-- **Vista de Lista (`Todo` / Ubicación concreta)**: barra de herramientas con título, resumen, botón rápido de editar ubicación (si aplica), buscador instantáneo y selector de orden. Cada fila muestra borde lateral del color de la tienda, botón circular táctil de tachado, nombre + cantidad condicional, etiqueta clicable de tienda (en vista `Todo`), estrella de favorito y botón editar. En pantallas anchas (`xl`) muestra un panel lateral fijo **"Reponer rápido"** con los últimos 8 productos tachados.
-- **Vista `Favoritos`**: selector superior de una o varias ubicaciones destino para añadir favoritos con un solo toque, buscador, ordenación e indicador de en qué listas ya está pendiente cada favorito.
-- **Hoja `Añadir producto` (`AddProductSheet`)**: campo de búsqueda/alta con detección de coincidencia exacta en catálogo, cantidad, botón `Favorito`, selector multi-ubicación y lista inferior scrolleable de todo el historial/catálogo con añadido rápido en 1 toque.
-- **Modal `Editar` (`EditEntryModal`)**: edición de cantidad independiente para esa tienda (con botones rápidos `1`, `2`, `3`, `4`, `6`, `500g`, `1 kg`, `2 litros`), renombrado global del producto, estrella de favorito sincronizada en vivo, botones para añadirlo también a otras ubicaciones y eliminación definitiva con confirmación.
+- **Subcabecera fija unificada (`ShoppingSubHeader`)**: pegada bajo la cabecera oscura sin ocultarse al hacer scroll; reúne los chips de `Todo` (con contador total), cada ubicación real con su color y contador propio, `Favoritos` (con contador), el buscador instantáneo, el selector de orden independiente por vista y el botón principal `+ Añadir` en escritorio. Toda la edición de ubicaciones se centraliza en Configuración (sin botones redundantes en las listas). Recuerda la última vista visitada en `localStorage`.
+- **Vista de Lista (`ShoppingListView`) + Panel `Reponer rápido` (`QuickRestockRail`)**: lista directa de productos sin tarjetas intermedias redundantes. Cada fila muestra borde lateral del color de la tienda, botón circular táctil de tachado, nombre + cantidad condicional, etiqueta clicable de tienda (en vista `Todo`), estrella de favorito y botón editar. En pantallas anchas (`xl`) muestra un panel lateral fijo (`sticky top-28`) con los últimos 8 productos tachados: dentro de una ubicación repone a un toque en esa tienda; en `Todo` omite el nombre de tienda y al pulsar `+` abre `AddProductSheet` precargado con la última ubicación seleccionada por defecto (consistente con `Favoritos`).
+- **Vista `Favoritos` (`FavoritesView`)**: mismo layout directo que las listas, mostrando cada favorito con su estrella, fecha explícita con año (`formatShortDateEs`, sin textos relativos como *«Hace 4 días»*), indicador de ubicaciones pendientes (`PendingLocationsText`) y botón `+ Añadir` que abre `AddProductSheet` precargado con ese producto y la última ubicación usada.
+- **Hoja `Añadir producto` (`AddProductSheet` + `HistoryQuickPickList`)**: anclada en la parte superior en móvil (`100dvh`) para no quedar tapada por el teclado virtual; formulario compacto en una fila con `Producto` + `Cantidad` (`QuantityStepper` con botones `− / +` y texto libre como `500 g` o `2 litros`), estrella `Favorito` en cabecera oscura, barra inferior única con `Cancelar` y `Añadir` (o `Añadir (N)`) a la izquierda seguidos en la misma fila por `UBICACIONES` y chips deslizables horizontalmente (recordando en `localStorage` la última selección), más lista inferior de historial con orden independiente.
+- **Modal `Editar` (`EditEntryModal`)**: diálogo compacto anclado arriba en móvil, sin barra lateral de color ni acciones redundantes (sin asignación a otras listas ni borrado definitivo del catálogo), con `Producto` + `QuantityStepper` en una fila, estrella de favorito en cabecera y botones `Cancelar` / `Guardar` alineados a la izquierda. Renombrar el producto actualiza su nombre globalmente en el catálogo y en todas las listas, mientras que la cantidad y la entrada editada son específicas de esa ubicación.
 - **Vista `Configuración` (`SettingsView`)**:
-  - `1.` Cuenta, Sincronización y Aplicación (`AccountAndSystemCard`, genérica).
-  - `2.` Gestión de Ubicaciones (`LocationsManagerSection`: crear, editar inline con `Enter`/`Escape`, reordenar arriba/abajo, eliminar).
-  - `3.` Gestión del Catálogo (`CatalogManagerSection`: buscar, ordenar, favorito, renombrar inline con `Enter`/`Escape`, eliminar definitivamente).
-  - `4.` Otros ajustes y mantenimiento (`BackupAndDevToolsCard`, genérica).
+  - **Cuenta, Aplicación y Apariencia** (`AccountAndSystemCard`, genérica, 3 subtarjetas).
+  - **Gestión de Compras** (tarjeta con 2 subtarjetas: `LocationsManagerSection` con franja lateral de `5px`, botón `+ Nueva ubicación` que despliega un formulario editable en línea reutilizado con `LocationColorPicker` unificado y tonos automáticos al superar 8 ubicaciones; y `CatalogManagerSection` con barra compacta de filtro + orden y fechas explícitas con año mediante `formatShortDateEs`).
+  - **Respaldo y Mantenimiento** (`BackupAndDevToolsCard`, genérica, subtarjetas Exportar/Importar JSON + herramientas dev).
+
+## 6. Mapa Modular de `appCompras` (`/src/features/shopping/`)
+
+| Módulo | Responsabilidad |
+| --- | --- |
+| `config/collections.ts` | Nombres prefijados de las 4 colecciones Firestore (`appCompras_*`). |
+| `types/shopping.ts` | Tipos de dominio, `FIELD_LIMITS`, `DEFAULT_LOCATIONS`, paleta `LOCATION_COLORS` sincronizada con `ACCENT_PRESET_LIST` y `pickNextLocationColor()` con degradación por tonos (> 8 ubicaciones). |
+| `utils/normalize.ts` | Normalización anti-duplicados, sanitizadores, `stepQuantity`, `formatProductDisplay`, `formatShortDateEs`, `formatRelativeTimeEs` y `compareAlphaEs`. |
+| `utils/viewPrefs.ts` | Persistencia local consolidada en `localStorage`: última vista visitada, ordenación independiente por vista/historial y últimas ubicaciones elegidas al añadir. |
+| `hooks/useShoppingSubscriptions.ts` | Suscripciones en tiempo real a las 4 colecciones Firestore con caché IndexedDB, estabilización de timestamps locales y reintento ante restauración transitoria. |
+| `services/backupService.ts` | Serialización, inspección y sanitización pura de copias JSON (sin dependencias del SDK Firebase para tests unitarios rápidos en Node). |
+| `services/backupImportService.ts` | Escritura en Firestore por etapas (padres → hijos) de copias JSON ya validadas. |
+| `services/prodToDevSync.ts` | Adaptador de dominio sobre `runProdToDevSync` para copia limpia Producción → Desarrollo. |
+| `services/sampleDataService.ts` | Sembrado de datos de prueba exclusivo de desarrollo (`isDevDatabase`). |
+| `store/useShoppingStore.tsx` | `ShoppingProvider`: sembrado inicial seguro y acciones CRUD de ubicaciones, productos y entradas. |
+| `components/ShoppingSubHeader.tsx` | Subcabecera fija unificada (chips de vistas/ubicaciones, filtro, orden y botón `+ Añadir` en escritorio). |
+| `components/ShoppingListView.tsx` + `QuickRestockRail.tsx` | Lista principal de pendientes y panel lateral de reposición rápida en escritorio (`xl`). |
+| `components/FavoritesView.tsx` | Vista directa de productos favoritos con fechas explícitas y alta precargada. |
+| `components/AddProductSheet.tsx` + `HistoryQuickPickList.tsx` | Hoja de alta rápida con barra unificada de acciones + ubicaciones deslizables e historial filtrable. |
+| `components/EditEntryModal.tsx` | Diálogo compacto de edición de nombre global y cantidad por ubicación. |
+| `components/QuantityStepper.tsx`, `PendingLocationsText.tsx`, `SortControl.tsx`, `LocationColorPicker.tsx` | Piezas UI reutilizables compartidas entre vistas, modales y Configuración. |
+| `components/SettingsView.tsx` + `settings/` | Configuración declarativa sobre `<CoreSettingsLayout />` con `LocationsManagerSection` y `CatalogManagerSection`. |
 
 ---
 
@@ -219,6 +245,11 @@ User (Firebase Auth uid) 1 ──────── 1 UserSettings (appCompras_s
 | Al pulsar la estrella de favorito dentro de `EditEntryModal`, no cambiaba visualmente hasta cerrar. | El modal renderizaba el snapshot congelado recibido por props (`item`) en lugar del estado vivo del store. | Leer las entidades vivas desde el store (`products.find(...)`, `entries.find(...)`) usando la prop solo como referencia/fallback. |
 | Al limpiar una coincidencia exacta en `AddProductSheet`, el botón `Favorito` quedaba activado por error. | El efecto sincronizaba `isFavorite` al entrar en coincidencia, pero no lo restablecía al salir. | Rastrear el ID sincronizado (`syncedMatchIdRef`) y restablecer `isFavorite = false` cuando la coincidencia desaparece. |
 | Filtraciones de texto o estructura del dominio dentro de `/src/core/`. | Copias de frases específicas (*"tus listas"*, comentarios de otra app) o secciones de Configuración duplicadas. | Usar `<CoreSettingsLayout />` + `<SettingsSection />` en todas las secciones y blindar `/src/core/` con tests de cero imports a `/features/` y cero palabras del dominio. *(Verificado por test).* |
+| En móvil, el teclado virtual tapaba los campos al abrir diálogos anclados abajo (`items-end`). | Las hojas tipo *bottom sheet* empujaban los inputs hacia la mitad inferior de la pantalla. | Anclar los diálogos con entrada de texto en la parte superior en móvil (`items-start sm:items-center pt-4 max-h-[calc(100dvh-2rem)]`) para dejar siempre libre la zona del teclado. |
+| Al hacer scroll en escritorio (`xl`), el panel lateral `Reponer rápido` quedaba cortado bajo la subcabecera fija. | `aside` usaba `sticky top-18` calculado solo para la cabecera oscura, sin contar la altura de la subcabecera fija. | Ajustar el desplazamiento superior de los paneles laterales `sticky` sumando cabecera + subcabecera (`sticky top-28`). |
+| Desde `Todo`, «Reponer rápido» añadía siempre a la primera ubicación (`SanAgus`) aunque la última usada fuera otra. | Se usaba `activeList ?? lists[0]` como destino silencioso cuando no había ubicación activa. | En una ubicación concreta, reponer a un toque en esa tienda; en vistas agregadas (`Todo`, `Favoritos`), abrir el diálogo precargado con la última ubicación seleccionada en `localStorage`. |
+| Fechas relativas (*«Hace 4 días»*) resultaban ambiguas en Catálogo y Favoritos. | Se usaba `formatRelativeTimeEs` en lugar de una fecha calendario explícita. | Usar `formatShortDateEs` (día, mes y año, p. ej. `21 nov 2026`) en listados persistentes de Catálogo y Favoritos. *(Verificado por test).* |
+| La paleta de acento y los colores de ubicaciones divergían y al crear más de 8 ubicaciones se repetían colores. | Se mantenían dos arrays separados y sin variantes de tono. | Derivar `LOCATION_COLORS` directamente de `ACCENT_PRESET_LIST` (8 colores de alto contraste terminando en `black`) con 3 tonos por familia (`Claro`/`Base`/`Oscuro`) y asignación automática en `pickNextLocationColor`. *(Verificado por test).* |
 
 ## 2. Checklist Rápido para Crear una Nueva App desde esta Plantilla
 

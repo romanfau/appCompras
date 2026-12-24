@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   compareAlphaEs,
   formatProductDisplay,
+  formatShortDateEs,
   makeEntryId,
   makeSafeId,
   normalizeProductName,
@@ -77,4 +78,12 @@ test('makeSafeId and makeEntryId match blueprint SAFE_ID_REGEX and length bounds
 test('compareAlphaEs sorts Spanish words properly ignoring case and accents', () => {
   const sorted = ['Zanahoria', 'árbol', 'Berenjena', 'Aceite'].sort(compareAlphaEs);
   assert.deepEqual(sorted, ['Aceite', 'árbol', 'Berenjena', 'Zanahoria']);
+});
+
+test('formatShortDateEs always outputs explicit date with year and never relative phrasing', () => {
+  assert.equal(formatShortDateEs(null), 'Sin tachar todavía');
+  const nov21 = new Date(2026, 10, 21, 12, 0, 0).getTime();
+  assert.equal(formatShortDateEs(nov21), '21 nov 2026');
+  // Even a very recent timestamp must return a date with 4-digit year, not "Hace ..."
+  assert.match(formatShortDateEs(Date.now() - 60_000), /\b\d{4}\b/);
 });

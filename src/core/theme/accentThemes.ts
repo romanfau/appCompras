@@ -3,12 +3,12 @@ import { APP_CONFIG } from '../config/appConfig';
 export type AccentPresetId =
   | 'emerald'
   | 'blue'
-  | 'indigo'
+  | 'amber'
   | 'violet'
   | 'teal'
-  | 'amber'
   | 'rose'
-  | 'slate';
+  | 'indigo'
+  | 'black';
 
 export type AccentShade =
   | '50'
@@ -30,8 +30,15 @@ export interface AccentThemeDefinition {
   shades: Record<AccentShade, string>;
 }
 
+export interface AccentToneVariant {
+  id: 'light' | 'base' | 'dark';
+  label: string;
+  hex: string;
+}
+
 /**
- * Curated, high-contrast brand accent palettes for the template.
+ * Curated, high-contrast brand accent palettes for the template, ordered to
+ * maximize visual separation between adjacent colors.
  * Changing `theme.accentPreset` in `/app.identity.json` switches the default
  * palette for the entire application, and users can also preview/override it
  * locally in Settings.
@@ -73,22 +80,22 @@ export const ACCENT_THEMES: Record<AccentPresetId, AccentThemeDefinition> = {
       950: '#172554',
     },
   },
-  indigo: {
-    id: 'indigo',
-    label: 'Índigo',
-    swatch: '#4f46e5',
+  amber: {
+    id: 'amber',
+    label: 'Ámbar',
+    swatch: '#d97706',
     shades: {
-      50: '#eef2ff',
-      100: '#e0e7ff',
-      200: '#c7d2fe',
-      300: '#a5b4fc',
-      400: '#818cf8',
-      500: '#6366f1',
-      600: '#4f46e5',
-      700: '#4338ca',
-      800: '#3730a3',
-      900: '#312e81',
-      950: '#1e1b4b',
+      50: '#fffbeb',
+      100: '#fef3c7',
+      200: '#fde68a',
+      300: '#fcd34d',
+      400: '#fbbf24',
+      500: '#f59e0b',
+      600: '#d97706',
+      700: '#b45309',
+      800: '#92400e',
+      900: '#78350f',
+      950: '#451a03',
     },
   },
   violet: {
@@ -127,24 +134,6 @@ export const ACCENT_THEMES: Record<AccentPresetId, AccentThemeDefinition> = {
       950: '#042f2e',
     },
   },
-  amber: {
-    id: 'amber',
-    label: 'Ámbar',
-    swatch: '#d97706',
-    shades: {
-      50: '#fffbeb',
-      100: '#fef3c7',
-      200: '#fde68a',
-      300: '#fcd34d',
-      400: '#fbbf24',
-      500: '#f59e0b',
-      600: '#d97706',
-      700: '#b45309',
-      800: '#92400e',
-      900: '#78350f',
-      950: '#451a03',
-    },
-  },
   rose: {
     id: 'rose',
     label: 'Rosa',
@@ -163,27 +152,84 @@ export const ACCENT_THEMES: Record<AccentPresetId, AccentThemeDefinition> = {
       950: '#4c0519',
     },
   },
-  slate: {
-    id: 'slate',
-    label: 'Pizarra',
-    swatch: '#475569',
+  indigo: {
+    id: 'indigo',
+    label: 'Índigo',
+    swatch: '#4f46e5',
     shades: {
-      50: '#f8fafc',
-      100: '#f1f5f9',
-      200: '#e2e8f0',
-      300: '#cbd5e1',
-      400: '#94a3b8',
-      500: '#64748b',
-      600: '#475569',
-      700: '#334155',
-      800: '#1e293b',
-      900: '#0f172a',
-      950: '#020617',
+      50: '#eef2ff',
+      100: '#e0e7ff',
+      200: '#c7d2fe',
+      300: '#a5b4fc',
+      400: '#818cf8',
+      500: '#6366f1',
+      600: '#4f46e5',
+      700: '#4338ca',
+      800: '#3730a3',
+      900: '#312e81',
+      950: '#1e1b4b',
+    },
+  },
+  black: {
+    id: 'black',
+    label: 'Negro',
+    swatch: '#171717',
+    shades: {
+      50: '#fafafa',
+      100: '#f5f5f5',
+      200: '#e5e5e5',
+      300: '#d4d4d4',
+      400: '#d4d4d4',
+      500: '#404040',
+      600: '#171717',
+      700: '#0a0a0a',
+      800: '#0a0a0a',
+      900: '#050505',
+      950: '#000000',
     },
   },
 };
 
 export const ACCENT_PRESET_LIST: readonly AccentThemeDefinition[] = Object.values(ACCENT_THEMES);
+
+/**
+ * Returns 3 high-contrast tone variants for any accent family so apps with
+ * more categories/items than base colors can differentiate them cleanly while
+ * keeping text and badges legible on both light and white surfaces.
+ */
+export function getAccentToneVariants(presetId: AccentPresetId): readonly AccentToneVariant[] {
+  const theme = ACCENT_THEMES[presetId];
+  if (presetId === 'black') {
+    return [
+      { id: 'light', label: 'Gris medio', hex: '#737373' },
+      { id: 'dark', label: 'Carbón', hex: '#404040' },
+      { id: 'base', label: 'Negro', hex: theme.swatch },
+    ];
+  }
+  return [
+    { id: 'light', label: 'Claro', hex: theme.shades['500'] },
+    { id: 'base', label: 'Base', hex: theme.shades['600'] },
+    { id: 'dark', label: 'Oscuro', hex: theme.shades['800'] },
+  ];
+}
+
+/**
+ * Resolves the accent preset family that owns a given hex color (matching
+ * either its base swatch or any of its tone variants).
+ */
+export function findAccentPresetByHex(hex: string): AccentPresetId | null {
+  const normalized = hex.trim().toLowerCase();
+  for (const theme of ACCENT_PRESET_LIST) {
+    if (theme.swatch.toLowerCase() === normalized) {
+      return theme.id;
+    }
+    const tones = getAccentToneVariants(theme.id);
+    if (tones.some((t) => t.hex.toLowerCase() === normalized)) {
+      return theme.id;
+    }
+  }
+  return null;
+}
 
 const ACCENT_STORAGE_KEY = `${APP_CONFIG.storagePrefix}accent_preset_v1`;
 
@@ -198,16 +244,23 @@ export function isValidAccentPreset(value: unknown): value is AccentPresetId {
   return typeof value === 'string' && value in ACCENT_THEMES;
 }
 
+function normalizeStoredAccentPreset(value: unknown): AccentPresetId | null {
+  if (isValidAccentPreset(value)) return value;
+  // Smooth upgrade path for devices that previously selected removed 'slate'
+  if (value === 'slate') return 'black';
+  return null;
+}
+
 export function getDefaultAccentPreset(): AccentPresetId {
   const configured = APP_CONFIG.theme.accentPreset;
-  return isValidAccentPreset(configured) ? configured : 'emerald';
+  return normalizeStoredAccentPreset(configured) ?? 'emerald';
 }
 
 export function getStoredAccentPreset(): AccentPresetId {
   try {
     if (typeof localStorage !== 'undefined') {
-      const saved = localStorage.getItem(ACCENT_STORAGE_KEY);
-      if (isValidAccentPreset(saved)) {
+      const saved = normalizeStoredAccentPreset(localStorage.getItem(ACCENT_STORAGE_KEY));
+      if (saved) {
         return saved;
       }
     }
@@ -215,18 +268,6 @@ export function getStoredAccentPreset(): AccentPresetId {
     // Ignore private-mode storage errors
   }
   return getDefaultAccentPreset();
-}
-
-export function hasCustomAccentOverride(): boolean {
-  try {
-    if (typeof localStorage !== 'undefined') {
-      const saved = localStorage.getItem(ACCENT_STORAGE_KEY);
-      return isValidAccentPreset(saved) && saved !== getDefaultAccentPreset();
-    }
-  } catch {
-    // Ignore
-  }
-  return false;
 }
 
 export function applyAccentPreset(preset: AccentPresetId): void {

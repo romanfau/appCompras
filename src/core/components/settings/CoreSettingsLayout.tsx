@@ -7,27 +7,25 @@ export { SettingsSection, type SettingsSectionProps } from './SettingsSection';
 export interface CoreSettingsLayoutProps {
   /** Top page title (defaults to "Configuración"). */
   title?: string;
-  /** Optional Firestore collection names displayed in Section 1. */
+  /** Optional Firestore collection names displayed in the Account & App card. */
   collections?: readonly string[];
   /**
-   * Optional app-specific management sections placed between Section 1
-   * (Account, App Identity & System) and the final Backup/Maintenance section.
-   * Each render function receives its automatic 1-based section number (2, 3, ...).
+   * Optional app-specific management cards placed between the Account/App card
+   * and the final Backup & Maintenance card.
    */
-  sections?: Array<(sectionNumber: number) => React.ReactNode>;
+  sections?: Array<() => React.ReactNode>;
   /**
    * Optional JSON Backup & Dev Maintenance configuration. When provided, it
-   * renders automatically as the final numbered section.
+   * renders as the final card.
    */
-  backup?: Omit<BackupAndDevToolsCardProps, 'sectionNumber'>;
+  backup?: BackupAndDevToolsCardProps;
 }
 
 /**
- * Reusable template layout for the Settings tab:
- *   1. Account, App Identity (name, version, manifestDescription), Connectivity,
- *      Firebase Infrastructure, Accent Theme & PWA Install.
- *   2..N. App-specific domain management sections (optional, auto-numbered).
- *   N+1. JSON Backup & Dev-only Maintenance Tools (optional, auto-numbered).
+ * Reusable 3-tier template layout for the Settings tab (unnumbered cards):
+ *   - Account, App Identity, System Status, Firebase Info, Accent Theme & PWA Install.
+ *   - App-specific domain management card(s).
+ *   - JSON Backup & Dev-only Maintenance Tools.
  */
 export const CoreSettingsLayout: React.FC<CoreSettingsLayoutProps> = ({
   title = 'Configuración',
@@ -35,24 +33,22 @@ export const CoreSettingsLayout: React.FC<CoreSettingsLayoutProps> = ({
   sections = [],
   backup,
 }) => {
-  const backupSectionNumber = sections.length + 2;
-
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between gap-2 pt-1">
+    <div className="space-y-3 sm:space-y-4 pb-8">
+      <div className="flex items-center justify-between gap-2 pt-0.5">
         <h1 className="font-display text-base sm:text-lg font-bold tracking-tight text-slate-900">
           {title}
         </h1>
       </div>
 
-      <div className="space-y-6 max-w-5xl pb-8">
-        <AccountAndSystemCard sectionNumber={1} collections={collections} />
+      <div className="space-y-3.5 sm:space-y-4">
+        <AccountAndSystemCard collections={collections} />
 
         {sections.map((renderSection, index) => (
-          <React.Fragment key={index}>{renderSection(index + 2)}</React.Fragment>
+          <React.Fragment key={index}>{renderSection()}</React.Fragment>
         ))}
 
-        {backup && <BackupAndDevToolsCard {...backup} sectionNumber={backupSectionNumber} />}
+        {backup && <BackupAndDevToolsCard {...backup} />}
       </div>
     </div>
   );

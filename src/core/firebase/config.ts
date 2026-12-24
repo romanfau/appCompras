@@ -44,7 +44,6 @@ interface FirebaseWebConfig {
 
 export const PROD_FIRESTORE_DATABASE_ID = APP_CONFIG.firebase.prodDatabaseId;
 export const DEV_FIRESTORE_DATABASE_ID = APP_CONFIG.firebase.devDatabaseId;
-export const AUTHORIZED_EMAILS = APP_CONFIG.authorizedEmails;
 export { isEmailAuthorized };
 
 const resolvedProjectId = appletFirebaseConfig.projectId || '';

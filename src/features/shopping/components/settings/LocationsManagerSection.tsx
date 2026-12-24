@@ -1,21 +1,85 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, Check, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, Pencil, Plus, Store, Trash2 } from 'lucide-react';
 import { ConfirmDialog } from '../../../../core/components/ConfirmDialog';
-import { SettingsSection } from '../../../../core/components/settings/CoreSettingsLayout';
-import { FIELD_LIMITS, LOCATION_COLORS, type ShoppingList } from '../../types/shopping';
+import {
+  FIELD_LIMITS,
+  LOCATION_COLORS,
+  pickNextLocationColor,
+  type ShoppingList,
+} from '../../types/shopping';
 import { useShoppingStore } from '../../store/useShoppingStore';
+import { LocationColorPicker } from '../LocationColorPicker';
 
-interface LocationsManagerSectionProps {
-  sectionNumber?: number;
+interface LocationInlineFormProps {
+  name: string;
+  color: string;
+  placeholder?: string;
+  showTones: boolean;
+  colorAriaLabel: string;
+  onNameChange: (next: string) => void;
+  onColorChange: (next: string) => void;
+  onSubmit: (e: React.FormEvent) => void;
+  onCancel: () => void;
 }
 
-export const LocationsManagerSection: React.FC<LocationsManagerSectionProps> = ({
-  sectionNumber,
-}) => {
+const LocationInlineForm: React.FC<LocationInlineFormProps> = ({
+  name,
+  color,
+  placeholder,
+  showTones,
+  colorAriaLabel,
+  onNameChange,
+  onColorChange,
+  onSubmit,
+  onCancel,
+}) => (
+  <form onSubmit={onSubmit} className="space-y-2.5">
+    <div className="flex flex-col sm:flex-row gap-2">
+      <input
+        type="text"
+        autoFocus
+        maxLength={FIELD_LIMITS.LIST_NAME_MAX}
+        value={name}
+        onChange={(e) => onNameChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') onCancel();
+        }}
+        placeholder={placeholder}
+        className="flex-1 rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:ring-2 focus:ring-accent-500 focus:outline-none"
+      />
+      <div className="flex items-center gap-1.5">
+        <button
+          type="submit"
+          disabled={!name.trim()}
+          className="inline-flex items-center gap-1 rounded-lg bg-accent-600 hover:bg-accent-500 disabled:bg-slate-200 disabled:text-slate-400 px-3 py-1.5 text-xs font-bold text-white cursor-pointer"
+        >
+          <Check className="w-3.5 h-3.5" />
+          Guardar
+        </button>
+        <button
+          type="button"
+          onClick={onCancel}
+          className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
+        >
+          Cancelar
+        </button>
+      </div>
+    </div>
+    <LocationColorPicker
+      value={color}
+      onChange={onColorChange}
+      showTones={showTones}
+      ariaLabel={colorAriaLabel}
+    />
+  </form>
+);
+
+export const LocationsManagerSection: React.FC = () => {
   const { lists, entries, createList, updateList, reorderList, deleteList } = useShoppingStore();
 
+  const [isCreating, setIsCreating] = useState(false);
   const [newLocName, setNewLocName] = useState('');
-  const [newLocColor, setNewLocColor] = useState(LOCATION_COLORS[2].hex);
+  const [newLocColor, setNewLocColor] = useState(LOCATION_COLORS[0].hex);
   const [editingLocId, setEditingLocId] = useState<string | null>(null);
   const [editLocName, setEditLocName] = useState('');
   const [editLocColor, setEditLocColor] = useState(LOCATION_COLORS[0].hex);
@@ -29,35 +93,81 @@ export const LocationsManagerSection: React.FC<LocationsManagerSectionProps> = (
     return map;
   }, [entries]);
 
+  const handleStartCreate = () => {
+    setEditingLocId(null);
+    setNewLocName('');
+    setNewLocColor(pickNextLocationColor(lists.map((l) => l.color)));
+    setIsCreating(true);
+  };
+
+  const handleCancelCreate = () => {
+    setIsCreating(false);
+    setNewLocName('');
+  };
+
   const handleCreateLocation = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newLocName.trim()) return;
     const created = await createList(newLocName, newLocColor);
     if (created) {
+      setIsCreating(false);
       setNewLocName('');
-      const nextColor = LOCATION_COLORS[(lists.length + 2) % LOCATION_COLORS.length].hex;
-      setNewLocColor(nextColor);
     }
   };
 
   return (
-    <SettingsSection
-      id="settings-locations-heading"
-      number={sectionNumber}
-      title="Gestión de Ubicaciones (Listas)"
-      subtitle="Crea, renombra, asigna color, reordena o elimina tus listas reales."
+    <div
+      aria-labelledby="settings-locations-heading"
+      className="p-3 sm:p-3.5 bg-slate-50 rounded-xl border border-slate-200 space-y-2.5"
     >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <Store className="w-3.5 h-3.5 text-accent-600 shrink-0" />
+          <div className="flex items-baseline gap-2 min-w-0 flex-wrap">
+            <h3
+              id="settings-locations-heading"
+              className="text-xs font-bold text-slate-700 uppercase tracking-wider"
+            >
+              Ubicaciones (Listas)
+            </h3>
+            <span className="text-[11px] font-medium text-slate-500 tabular-nums">
+              {lists.length} {lists.length === 1 ? 'ubicación' : 'ubicaciones'}
+            </span>
+          </div>
+        </div>
 
-      <div className="rounded-xl bg-white border border-slate-200 shadow-xs overflow-hidden">
-        <ul className="divide-y divide-slate-100">
+        <button
+          type="button"
+          disabled={isCreating}
+          onClick={handleStartCreate}
+          className="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-accent-600 hover:bg-accent-500 disabled:bg-slate-200 disabled:text-slate-400 px-3 py-1.5 text-xs font-bold text-white shadow-2xs transition-colors whitespace-nowrap cursor-pointer"
+        >
+          <Plus className="w-3.5 h-3.5" />
+          <span>Nueva ubicación</span>
+        </button>
+      </div>
+
+      {lists.length > 0 || isCreating ? (
+        <ul className="rounded-xl bg-white border border-slate-200 shadow-2xs divide-y divide-slate-100 overflow-hidden">
           {lists.map((loc, idx) => {
             const count = entryCountByList.get(loc.id) ?? 0;
             const isEditing = editingLocId === loc.id;
 
             return (
-              <li key={loc.id} className="px-3.5 py-2.5">
+              <li
+                key={loc.id}
+                style={{ borderLeft: `5px solid ${isEditing ? editLocColor : loc.color}` }}
+                className="bg-white first:rounded-t-xl last:rounded-b-xl px-3.5 py-2.5"
+              >
                 {isEditing ? (
-                  <form
+                  <LocationInlineForm
+                    name={editLocName}
+                    color={editLocColor}
+                    showTones={lists.length > LOCATION_COLORS.length}
+                    colorAriaLabel={`Color de ${loc.name}`}
+                    onNameChange={setEditLocName}
+                    onColorChange={setEditLocColor}
+                    onCancel={() => setEditingLocId(null)}
                     onSubmit={async (e) => {
                       e.preventDefault();
                       const ok = await updateList(loc.id, {
@@ -66,58 +176,7 @@ export const LocationsManagerSection: React.FC<LocationsManagerSectionProps> = (
                       });
                       if (ok) setEditingLocId(null);
                     }}
-                    className="space-y-2.5"
-                  >
-                    <div className="flex flex-col sm:flex-row gap-2">
-                      <input
-                        type="text"
-                        autoFocus
-                        maxLength={FIELD_LIMITS.LIST_NAME_MAX}
-                        value={editLocName}
-                        onChange={(e) => setEditLocName(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Escape') setEditingLocId(null);
-                        }}
-                        className="flex-1 rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs sm:text-sm text-slate-900 focus:bg-white focus:ring-2 focus:ring-accent-500 focus:outline-none"
-                      />
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="submit"
-                          className="inline-flex items-center gap-1 rounded-lg bg-accent-600 hover:bg-accent-500 px-3 py-1.5 text-xs font-bold text-white cursor-pointer"
-                        >
-                          <Check className="w-3.5 h-3.5" />
-                          Guardar
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setEditingLocId(null)}
-                          className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
-                        >
-                          Cancelar
-                        </button>
-                      </div>
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {LOCATION_COLORS.map((c) => (
-                        <button
-                          key={c.hex}
-                          type="button"
-                          onClick={() => setEditLocColor(c.hex)}
-                          aria-label={c.label}
-                          className={`w-7 h-7 rounded-lg flex items-center justify-center cursor-pointer ${
-                            editLocColor.toLowerCase() === c.hex.toLowerCase()
-                              ? 'ring-2 ring-offset-2 ring-slate-900'
-                              : ''
-                          }`}
-                          style={{ backgroundColor: c.hex }}
-                        >
-                          {editLocColor.toLowerCase() === c.hex.toLowerCase() && (
-                            <Check className="w-3.5 h-3.5 text-white" />
-                          )}
-                        </button>
-                      ))}
-                    </div>
-                  </form>
+                  />
                 ) : (
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2.5 min-w-0">
@@ -159,6 +218,7 @@ export const LocationsManagerSection: React.FC<LocationsManagerSectionProps> = (
                       <button
                         type="button"
                         onClick={() => {
+                          setIsCreating(false);
                           setEditingLocId(loc.id);
                           setEditLocName(loc.name);
                           setEditLocColor(loc.color);
@@ -182,55 +242,31 @@ export const LocationsManagerSection: React.FC<LocationsManagerSectionProps> = (
               </li>
             );
           })}
-        </ul>
 
-        <form
-          onSubmit={handleCreateLocation}
-          className="p-3.5 bg-slate-50/70 border-t border-slate-100 space-y-2.5"
-        >
-          <p className="text-[11px] font-bold text-slate-600 uppercase tracking-wider">
-            Añadir nueva ubicación
-          </p>
-          <div className="flex flex-col sm:flex-row gap-2">
-            <input
-              type="text"
-              maxLength={FIELD_LIMITS.LIST_NAME_MAX}
-              value={newLocName}
-              onChange={(e) => setNewLocName(e.target.value)}
-              placeholder="Nombre (ej. Frutería, Mercadona, Farmacia...)"
-              className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 sm:py-2 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:ring-2 focus:ring-accent-500 focus:outline-none"
-            />
-            <button
-              type="submit"
-              disabled={!newLocName.trim()}
-              className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-accent-600 hover:bg-accent-500 disabled:bg-slate-200 disabled:text-slate-400 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition-colors whitespace-nowrap cursor-pointer"
+          {isCreating && (
+            <li
+              style={{ borderLeft: `5px solid ${newLocColor}` }}
+              className="bg-white first:rounded-t-xl last:rounded-b-xl px-3.5 py-2.5"
             >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Añadir ubicación</span>
-            </button>
-          </div>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {LOCATION_COLORS.map((c) => {
-              const active = newLocColor.toLowerCase() === c.hex.toLowerCase();
-              return (
-                <button
-                  key={c.hex}
-                  type="button"
-                  onClick={() => setNewLocColor(c.hex)}
-                  title={c.label}
-                  aria-label={c.label}
-                  className={`w-6 h-6 rounded-md flex items-center justify-center transition-transform cursor-pointer ${
-                    active ? 'ring-2 ring-offset-2 ring-slate-900 scale-105' : 'hover:scale-105'
-                  }`}
-                  style={{ backgroundColor: c.hex }}
-                >
-                  {active && <Check className="w-3 h-3 text-white" />}
-                </button>
-              );
-            })}
-          </div>
-        </form>
-      </div>
+              <LocationInlineForm
+                name={newLocName}
+                color={newLocColor}
+                placeholder="Nombre (ej. Frutería, Mercadona, Farmacia...)"
+                showTones={lists.length >= LOCATION_COLORS.length}
+                colorAriaLabel="Color de nueva ubicación"
+                onNameChange={setNewLocName}
+                onColorChange={setNewLocColor}
+                onCancel={handleCancelCreate}
+                onSubmit={handleCreateLocation}
+              />
+            </li>
+          )}
+        </ul>
+      ) : (
+        <div className="rounded-xl bg-white border border-slate-200 px-3.5 py-4 text-center text-xs text-slate-500">
+          Todavía no tienes ubicaciones. Pulsa «+ Nueva ubicación» para crear la primera.
+        </div>
+      )}
 
       <ConfirmDialog
         open={Boolean(deletingLoc)}
@@ -249,6 +285,6 @@ export const LocationsManagerSection: React.FC<LocationsManagerSectionProps> = (
           await deleteList(id);
         }}
       />
-    </SettingsSection>
+    </div>
   );
 };
