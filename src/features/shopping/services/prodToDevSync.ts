@@ -31,9 +31,11 @@ import {
   sanitizeQuantity,
 } from '../utils/normalize';
 import {
+  buildCompletePreferenceFields,
   sanitizeLastAddListIds,
   sanitizeLastView,
   sanitizeSortPrefs,
+  type UserSettingsPreferenceFields,
 } from '../utils/viewPrefs';
 
 export type { ProdToDevSyncResult };
@@ -179,16 +181,16 @@ export async function syncProductionToDevelopment(params: {
       },
     ],
     afterSync: async ({ uid, targetDb, source, context }) => {
-      const remappedPrefs: Record<string, unknown> = {};
+      const validTargetListIds = new Set(context.listIdMap.values());
+      const parsedProdPrefs: Partial<UserSettingsPreferenceFields> = {};
       try {
         const prodSettingsSnap = await getDoc(doc(source.db, SHOPPING_COLLECTIONS.SETTINGS, uid));
         if (prodSettingsSnap.exists()) {
           const prodData = prodSettingsSnap.data() as DocumentData;
-          const validTargetListIds = new Set(context.listIdMap.values());
 
           const accentPreset = normalizeAccentPreset(prodData.accentPreset);
           if (accentPreset) {
-            remappedPrefs.accentPreset = accentPreset;
+            parsedProdPrefs.accentPreset = accentPreset;
           }
 
           if (prodData.sortPrefs && typeof prodData.sortPrefs === 'object') {
@@ -203,20 +205,14 @@ export async function syncProductionToDevelopment(params: {
                 rawMap[key] = val;
               }
             }
-            const cleanSortPrefs = sanitizeSortPrefs(rawMap, validTargetListIds);
-            if (Object.keys(cleanSortPrefs).length > 0) {
-              remappedPrefs.sortPrefs = cleanSortPrefs;
-            }
+            parsedProdPrefs.sortPrefs = sanitizeSortPrefs(rawMap, validTargetListIds);
           }
 
           if (Array.isArray(prodData.lastAddListIds)) {
             const mappedIds = prodData.lastAddListIds
               .map((id) => context.listIdMap.get(String(id)))
               .filter((id): id is string => Boolean(id));
-            const cleanAddIds = sanitizeLastAddListIds(mappedIds, validTargetListIds);
-            if (cleanAddIds.length > 0) {
-              remappedPrefs.lastAddListIds = cleanAddIds;
-            }
+            parsedProdPrefs.lastAddListIds = sanitizeLastAddListIds(mappedIds, validTargetListIds);
           }
 
           const parsedLastView = sanitizeLastView(prodData.lastView);
@@ -224,23 +220,29 @@ export async function syncProductionToDevelopment(params: {
             if (parsedLastView.tab === 'list') {
               const mappedId = context.listIdMap.get(parsedLastView.listId);
               if (mappedId && validTargetListIds.has(mappedId)) {
-                remappedPrefs.lastView = { tab: 'list', listId: mappedId };
+                parsedProdPrefs.lastView = { tab: 'list', listId: mappedId };
               }
             } else {
-              remappedPrefs.lastView = parsedLastView;
+              parsedProdPrefs.lastView = parsedLastView;
             }
           }
         }
       } catch {
-        // Production settings doc may not exist yet; proceed with default seeded flag
+        // Production settings doc may not exist yet; fall back to compatible defaults
       }
+
+      // Always populate all 4 standard fields so strict 8-field isValidSettings passes
+      const completePrefs = buildCompletePreferenceFields({
+        base: parsedProdPrefs,
+        validListIds: validTargetListIds,
+      });
 
       const settingsRef = doc(targetDb, SHOPPING_COLLECTIONS.SETTINGS, uid);
       const devSettingsSnap = await getDoc(settingsRef);
       if (devSettingsSnap.exists()) {
         await updateDoc(settingsRef, {
           seededDefaults: true,
-          ...remappedPrefs,
+          ...completePrefs,
           defaultSort: deleteField(),
           updatedAt: serverTimestamp(),
         });
@@ -248,7 +250,7 @@ export async function syncProductionToDevelopment(params: {
         await setDoc(settingsRef, {
           ownerId: uid,
           seededDefaults: true,
-          ...remappedPrefs,
+          ...completePrefs,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });

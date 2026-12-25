@@ -1,10 +1,19 @@
 import { APP_CONFIG } from '../../../core/config/appConfig';
 import {
+  getDefaultAccentPreset,
+  getStoredAccentPreset,
+  normalizeAccentPreset,
+  type AccentPresetId,
+} from '../../../core/theme/accentThemes';
+import {
   FIELD_LIMITS,
   type HistorySortMode,
   type PersistedView,
   type SortMode,
   type SortPrefsMap,
+  type UserSettings,
+  type UserSettingsPresence,
+  type UserSettingsSnapshotMeta,
   type ViewTab,
 } from '../types/shopping';
 
@@ -16,6 +25,25 @@ const LAST_ADD_LISTS_STORAGE_KEY = `${APP_CONFIG.storagePrefix}last_add_lists_v1
 
 const FIXED_SORT_SCOPES = new Set(['todo', 'favorites', 'catalog']);
 
+export type UserSettingsPreferenceFields = Pick<
+  UserSettings,
+  'accentPreset' | 'sortPrefs' | 'lastAddListIds' | 'lastView'
+>;
+
+export const EMPTY_SETTINGS_PRESENCE: UserSettingsPresence = {
+  accentPreset: false,
+  sortPrefs: false,
+  lastAddListIds: false,
+  lastView: false,
+};
+
+export const EMPTY_SETTINGS_META: UserSettingsSnapshotMeta = {
+  exists: false,
+  hasLegacyDefaultSort: false,
+  needsBackfill: false,
+  present: EMPTY_SETTINGS_PRESENCE,
+};
+
 function isValidSafeId(value: unknown): value is string {
   return (
     typeof value === 'string' &&
@@ -23,6 +51,20 @@ function isValidSafeId(value: unknown): value is string {
     value.length <= FIELD_LIMITS.ID_MAX &&
     FIELD_LIMITS.SAFE_ID_REGEX.test(value)
   );
+}
+
+/**
+ * Returns the canonical default UserSettings shape with compatible values
+ * for every standard preference field.
+ */
+export function buildDefaultUserSettings(seededDefaults = false): UserSettings {
+  return {
+    seededDefaults,
+    accentPreset: getDefaultAccentPreset(),
+    sortPrefs: {},
+    lastAddListIds: [],
+    lastView: { tab: 'todo' },
+  };
 }
 
 /**
@@ -109,6 +151,107 @@ export function sanitizeLastAddListIds(
   return clean;
 }
 
+/**
+ * Normalizes any raw Firestore `appCompras_settings/{uid}` document into a complete,
+ * compatible `UserSettings` object plus metadata indicating whether any standard
+ * field was missing (e.g. legacy production documents) and needs backfill on write.
+ */
+export function normalizeUserSettingsDoc(
+  data: Record<string, unknown> | null | undefined
+): { settings: UserSettings; meta: UserSettingsSnapshotMeta } {
+  if (!data) {
+    return {
+      settings: buildDefaultUserSettings(false),
+      meta: EMPTY_SETTINGS_META,
+    };
+  }
+
+  const parsedAccent = normalizeAccentPreset(data.accentPreset);
+  const hasValidSortPrefs =
+    data.sortPrefs !== undefined &&
+    data.sortPrefs !== null &&
+    typeof data.sortPrefs === 'object' &&
+    !Array.isArray(data.sortPrefs);
+  const hasValidAddListIds = Array.isArray(data.lastAddListIds);
+  const parsedLastView = sanitizeLastView(data.lastView);
+  const hasLegacyDefaultSort = 'defaultSort' in data;
+
+  const present: UserSettingsPresence = {
+    accentPreset: parsedAccent !== null,
+    sortPrefs: hasValidSortPrefs,
+    lastAddListIds: hasValidAddListIds,
+    lastView: parsedLastView !== null,
+  };
+
+  const settings: UserSettings = {
+    seededDefaults: Boolean(data.seededDefaults),
+    accentPreset: parsedAccent ?? getDefaultAccentPreset(),
+    sortPrefs: hasValidSortPrefs ? sanitizeSortPrefs(data.sortPrefs) : {},
+    lastAddListIds: hasValidAddListIds ? sanitizeLastAddListIds(data.lastAddListIds) : [],
+    lastView: parsedLastView ?? { tab: 'todo' },
+  };
+
+  const needsBackfill =
+    !present.accentPreset ||
+    !present.sortPrefs ||
+    !present.lastAddListIds ||
+    !present.lastView ||
+    hasLegacyDefaultSort;
+
+  return {
+    settings,
+    meta: {
+      exists: true,
+      hasLegacyDefaultSort,
+      needsBackfill,
+      present,
+    },
+  };
+}
+
+/**
+ * Builds the 4 standard preference fields with guaranteed valid defaults
+ * (optionally seeding from the device's local cache and applying an override patch).
+ */
+export function buildCompletePreferenceFields(params?: {
+  base?: Partial<UserSettingsPreferenceFields>;
+  patch?: Partial<UserSettingsPreferenceFields>;
+  validListIds?: ReadonlySet<string>;
+}): UserSettingsPreferenceFields {
+  const base = params?.base;
+  const patch = params?.patch;
+  const validListIds = params?.validListIds;
+
+  const accentPreset: AccentPresetId =
+    normalizeAccentPreset(patch?.accentPreset) ??
+    normalizeAccentPreset(base?.accentPreset) ??
+    getDefaultAccentPreset();
+
+  const sortPrefs = sanitizeSortPrefs(
+    patch?.sortPrefs !== undefined ? patch.sortPrefs : (base?.sortPrefs ?? {}),
+    validListIds
+  );
+
+  const lastAddListIds = sanitizeLastAddListIds(
+    patch?.lastAddListIds !== undefined ? patch.lastAddListIds : (base?.lastAddListIds ?? []),
+    validListIds
+  );
+
+  const candidateView =
+    sanitizeLastView(patch?.lastView) ?? sanitizeLastView(base?.lastView) ?? { tab: 'todo' };
+  const lastView: PersistedView =
+    candidateView.tab === 'list' && validListIds && !validListIds.has(candidateView.listId)
+      ? { tab: 'todo' }
+      : candidateView;
+
+  return {
+    accentPreset,
+    sortPrefs,
+    lastAddListIds,
+    lastView,
+  };
+}
+
 export function arePersistedViewsEqual(
   a: PersistedView | null | undefined,
   b: PersistedView | null | undefined
@@ -178,6 +321,17 @@ export function loadLastView(): { tab: ViewTab; listId: string | null } {
   } catch {
     return { tab: 'todo', listId: null };
   }
+}
+
+export function loadPersistedLastView(): PersistedView {
+  const loaded = loadLastView();
+  if (loaded.tab === 'list' && loaded.listId) {
+    return { tab: 'list', listId: loaded.listId };
+  }
+  if (loaded.tab === 'favorites') {
+    return { tab: 'favorites' };
+  }
+  return { tab: 'todo' };
 }
 
 export function saveLastView(view: PersistedView): void {
@@ -255,4 +409,22 @@ export function saveAddListIds(listIds: readonly string[]): void {
   } catch {
     // Ignore storage quota or private-mode errors
   }
+}
+
+/**
+ * Reads all 4 preference fields from the device's local cache with guaranteed
+ * schema-compliant defaults for clean creation or legacy document backfill.
+ */
+export function loadLocalFallbackPreferences(
+  validListIds?: ReadonlySet<string>
+): UserSettingsPreferenceFields {
+  return buildCompletePreferenceFields({
+    base: {
+      accentPreset: getStoredAccentPreset(),
+      sortPrefs: loadSortPrefsMap(),
+      lastAddListIds: getSavedAddListIds(),
+      lastView: loadPersistedLastView(),
+    },
+    validListIds,
+  });
 }

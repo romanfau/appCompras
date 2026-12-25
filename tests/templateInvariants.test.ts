@@ -306,7 +306,7 @@ test('public/icon.svg recolors cleanly for any accent preset and adds explicit d
   assert.ok(!tintedBlue.toLowerCase().includes('#15803d'), 'Tinted SVG must replace all base brand hex occurrences');
 });
 
-test('synced UserSettings preference fields stay optional for prod/dev backward compatibility and match ACCENT_PRESET_LIST', () => {
+test('synced UserSettings preference fields are standard required fields in blueprint and rules and match ACCENT_PRESET_LIST', () => {
   const blueprint = readJson<{
     entities: {
       UserSettings: {
@@ -316,16 +316,16 @@ test('synced UserSettings preference fields stay optional for prod/dev backward 
     };
   }>('firebase-blueprint.json');
   const userSettings = blueprint.entities.UserSettings;
-  const optionalSyncedFields = ['accentPreset', 'sortPrefs', 'lastAddListIds', 'lastView'];
+  const standardSyncedFields = ['accentPreset', 'sortPrefs', 'lastAddListIds', 'lastView'];
 
-  for (const field of optionalSyncedFields) {
+  for (const field of standardSyncedFields) {
     assert.ok(
       field in userSettings.properties,
-      `UserSettings in firebase-blueprint.json must declare optional field "${field}"`
+      `UserSettings in firebase-blueprint.json must declare field "${field}"`
     );
     assert.ok(
-      !userSettings.required.includes(field),
-      `UserSettings field "${field}" must remain optional for backward compatibility with existing prod/dev documents`
+      userSettings.required.includes(field),
+      `UserSettings field "${field}" must be a standard required field in firebase-blueprint.json`
     );
   }
 
@@ -361,4 +361,25 @@ test('AddProductSheet saves lastAddListIds only on Añadir actions, never on loc
     sheetText.includes('saveLastAddListIds(selectedListIds)'),
     'AddProductSheet must persist lastAddListIds when submitting or quick-adding'
   );
+});
+
+test('AddProductSheet and EditEntryModal omit redundant Cancelar button while keeping X close button and Escape handling', () => {
+  for (const relPath of [
+    'src/features/shopping/components/AddProductSheet.tsx',
+    'src/features/shopping/components/EditEntryModal.tsx',
+  ]) {
+    const content = fs.readFileSync(path.join(ROOT, relPath), 'utf8');
+    assert.ok(
+      !content.includes('Cancelar'),
+      `${relPath} must not render a redundant Cancelar button`
+    );
+    assert.ok(
+      content.includes('useEscapeKey('),
+      `${relPath} must retain Escape key close behavior`
+    );
+    assert.ok(
+      content.includes('aria-label="Cerrar"'),
+      `${relPath} must retain the header X close button`
+    );
+  }
 });

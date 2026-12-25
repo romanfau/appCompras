@@ -143,14 +143,7 @@ export const EditEntryModal: React.FC<EditEntryModalProps> = ({ item, onClose })
             </p>
           </div>
 
-          <div className="pt-2 border-t border-slate-100 flex items-center justify-end gap-1.5">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition cursor-pointer whitespace-nowrap"
-            >
-              Cancelar
-            </button>
+          <div className="pt-2 border-t border-slate-100 flex items-center justify-end">
             <button
               type="submit"
               disabled={saving || !name.trim()}

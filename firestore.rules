@@ -100,6 +100,7 @@ service cloud.firestore {
     function isValidSortPrefs(prefs) {
       return prefs is map
         && prefs.size() <= 50
+        && prefs.values().hasOnly(['updatedAt', 'alpha', 'lastCheckedAt'])
         && (!('todo' in prefs) || prefs.todo in ['updatedAt', 'alpha'])
         && (!('favorites' in prefs) || prefs.favorites in ['updatedAt', 'alpha'])
         && (!('catalog' in prefs) || prefs.catalog in ['updatedAt', 'alpha'])
@@ -134,7 +135,16 @@ service cloud.firestore {
     }
 
     function isValidSettings(data, userId) {
-      return data.keys().hasAll(['ownerId', 'seededDefaults', 'createdAt', 'updatedAt'])
+      return data.keys().hasAll([
+          'ownerId',
+          'seededDefaults',
+          'accentPreset',
+          'sortPrefs',
+          'lastAddListIds',
+          'lastView',
+          'createdAt',
+          'updatedAt'
+        ])
         && data.keys().hasOnly([
           'ownerId',
           'seededDefaults',
@@ -149,10 +159,10 @@ service cloud.firestore {
         && data.ownerId == userId
         && data.ownerId == request.auth.uid
         && data.seededDefaults is bool
-        && (!('accentPreset' in data) || isValidAccentPreset(data.accentPreset))
-        && (!('sortPrefs' in data) || isValidSortPrefs(data.sortPrefs))
-        && (!('lastAddListIds' in data) || isValidLastAddListIds(data.lastAddListIds))
-        && (!('lastView' in data) || isValidLastView(data.lastView))
+        && isValidAccentPreset(data.accentPreset)
+        && isValidSortPrefs(data.sortPrefs)
+        && isValidLastAddListIds(data.lastAddListIds)
+        && isValidLastView(data.lastView)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -304,8 +314,8 @@ service cloud.firestore {
           incoming().diff(existing()).affectedKeys().hasOnly(['lastAddListIds', 'updatedAt']) ||
           // Action: Update last visited workspace view
           incoming().diff(existing()).affectedKeys().hasOnly(['lastView', 'updatedAt']) ||
-          // Action: Sync multiple preferences and/or clean up legacy defaultSort via deleteField()
-          // (incoming() is strictly validated without defaultSort by isValidSettings)
+          // Action: Backfill missing preference fields on legacy prod/dev docs, prod->dev sync,
+          // and/or remove deprecated defaultSort via deleteField() (incoming() forbids defaultSort)
           incoming().diff(existing()).affectedKeys().hasOnly([
             'seededDefaults',
             'accentPreset',

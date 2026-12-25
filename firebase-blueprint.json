@@ -173,19 +173,19 @@
         "accentPreset": {
           "type": "string",
           "enum": ["emerald", "blue", "amber", "violet", "teal", "rose", "indigo", "black"],
-          "description": "Optional synced accent theme preset ID applied across devices."
+          "description": "Synced accent theme preset ID applied across devices (default 'emerald')."
         },
         "sortPrefs": {
           "type": "object",
-          "description": "Optional map of view scope key (todo, favorites, catalog, history, list:<id>) to sort mode. Max 50 entries."
+          "description": "Map of view scope key (todo, favorites, catalog, history, list:<id>) to sort mode (default {}). Max 50 entries."
         },
         "lastAddListIds": {
           "type": "array",
-          "description": "Optional list of last selected location IDs saved when pressing Añadir (max 50 valid IDs)."
+          "description": "List of last selected location IDs saved when pressing Añadir (default [], max 50 valid IDs)."
         },
         "lastView": {
           "type": "object",
-          "description": "Optional last visited view ({ tab: 'todo' | 'favorites' } or { tab: 'list', listId }), read only once on app open."
+          "description": "Last visited view ({ tab: 'todo' | 'favorites' } or { tab: 'list', listId }, default { tab: 'todo' }), read only once on app open."
         },
         "createdAt": {
           "type": "string",
@@ -198,7 +198,16 @@
           "description": "Server timestamp when settings were last updated."
         }
       },
-      "required": ["ownerId", "seededDefaults", "createdAt", "updatedAt"]
+      "required": [
+        "ownerId",
+        "seededDefaults",
+        "accentPreset",
+        "sortPrefs",
+        "lastAddListIds",
+        "lastView",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {

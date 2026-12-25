@@ -17,14 +17,19 @@ import {
 } from '../../../core/firebase/config';
 import { toMillis, toNullableMillis } from '../../../core/firebase/firestoreHelpers';
 import type { SyncMetaReport } from '../../../core/store/useAppCore';
-import { normalizeAccentPreset } from '../../../core/theme/accentThemes';
 import { SHOPPING_COLLECTIONS } from '../config/collections';
-import type { CatalogProduct, ListEntry, ShoppingList, UserSettings } from '../types/shopping';
+import type {
+  CatalogProduct,
+  ListEntry,
+  ShoppingList,
+  UserSettings,
+  UserSettingsSnapshotMeta,
+} from '../types/shopping';
 import { normalizeProductName, sanitizeHexColor, sanitizeQuantity } from '../utils/normalize';
 import {
-  sanitizeLastAddListIds,
-  sanitizeLastView,
-  sanitizeSortPrefs,
+  buildDefaultUserSettings,
+  EMPTY_SETTINGS_META,
+  normalizeUserSettingsDoc,
 } from '../utils/viewPrefs';
 
 interface CollectionSyncFlags {
@@ -68,11 +73,11 @@ export function useShoppingSubscriptions({
   const [cloudLists, setCloudLists] = useState<ShoppingList[]>([]);
   const [cloudProducts, setCloudProducts] = useState<CatalogProduct[]>([]);
   const [cloudEntries, setCloudEntries] = useState<ListEntry[]>([]);
-  const [cloudSettings, setCloudSettings] = useState<UserSettings>({
-    seededDefaults: false,
-  });
-  const [cloudSettingsExists, setCloudSettingsExists] = useState<boolean>(false);
-  const [hasLegacyDefaultSort, setHasLegacyDefaultSort] = useState<boolean>(false);
+  const [cloudSettings, setCloudSettings] = useState<UserSettings>(() =>
+    buildDefaultUserSettings(false)
+  );
+  const [cloudSettingsMeta, setCloudSettingsMeta] =
+    useState<UserSettingsSnapshotMeta>(EMPTY_SETTINGS_META);
   const [cloudLoadedFlags, setCloudLoadedFlags] = useState<CollectionSyncFlags>(EMPTY_FLAGS);
   const [serverSyncedFlags, setServerSyncedFlags] = useState<CollectionSyncFlags>(EMPTY_FLAGS);
 
@@ -82,9 +87,8 @@ export function useShoppingSubscriptions({
       setCloudLists([]);
       setCloudProducts([]);
       setCloudEntries([]);
-      setCloudSettings({ seededDefaults: false });
-      setCloudSettingsExists(false);
-      setHasLegacyDefaultSort(false);
+      setCloudSettings(buildDefaultUserSettings(false));
+      setCloudSettingsMeta(EMPTY_SETTINGS_META);
       setCloudLoadedFlags(EMPTY_FLAGS);
       setServerSyncedFlags(EMPTY_FLAGS);
       onUserSignedOut?.();
@@ -259,32 +263,13 @@ export function useShoppingSubscriptions({
           hasPendingWrites: snapshot.metadata.hasPendingWrites,
           isFromCache: snapshot.metadata.fromCache,
         });
-        if (snapshot.exists()) {
-          const data = snapshot.data({ serverTimestamps: 'estimate' }) as DocumentData;
-          const accentPreset = normalizeAccentPreset(data.accentPreset) ?? undefined;
-          const sortPrefs =
-            data.sortPrefs !== undefined ? sanitizeSortPrefs(data.sortPrefs) : undefined;
-          const lastAddListIds =
-            data.lastAddListIds !== undefined
-              ? sanitizeLastAddListIds(data.lastAddListIds)
-              : undefined;
-          const lastView =
-            data.lastView !== undefined ? sanitizeLastView(data.lastView) ?? undefined : undefined;
-
-          setCloudSettingsExists(true);
-          setHasLegacyDefaultSort('defaultSort' in data);
-          setCloudSettings({
-            seededDefaults: Boolean(data.seededDefaults),
-            ...(accentPreset ? { accentPreset } : {}),
-            ...(sortPrefs ? { sortPrefs } : {}),
-            ...(lastAddListIds ? { lastAddListIds } : {}),
-            ...(lastView ? { lastView } : {}),
-          });
-        } else {
-          setCloudSettingsExists(false);
-          setHasLegacyDefaultSort(false);
-          setCloudSettings({ seededDefaults: false });
-        }
+        const normalized = normalizeUserSettingsDoc(
+          snapshot.exists()
+            ? (snapshot.data({ serverTimestamps: 'estimate' }) as Record<string, unknown>)
+            : null
+        );
+        setCloudSettings(normalized.settings);
+        setCloudSettingsMeta(normalized.meta);
         setCloudLoadedFlags((prev) => ({ ...prev, settings: true }));
         if (!snapshot.metadata.fromCache) {
           setServerSyncedFlags((prev) => (prev.settings ? prev : { ...prev, settings: true }));
@@ -310,8 +295,7 @@ export function useShoppingSubscriptions({
     cloudProducts,
     cloudEntries,
     cloudSettings,
-    cloudSettingsExists,
-    hasLegacyDefaultSort,
+    cloudSettingsMeta,
     cloudLoadedFlags,
     serverSyncedFlags,
   };

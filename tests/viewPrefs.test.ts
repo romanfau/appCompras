@@ -14,6 +14,9 @@ import {
   arePersistedViewsEqual,
   areSortPrefsEqual,
   areStringArraysEqual,
+  buildCompletePreferenceFields,
+  buildDefaultUserSettings,
+  normalizeUserSettingsDoc,
   resolveHistorySortMode,
   resolveSortMode,
   sanitizeLastAddListIds,
@@ -111,6 +114,113 @@ test('preference equality helpers accurately detect no-op updates', () => {
 
   assert.equal(areStringArraysEqual(['lst_1', 'lst_2'], ['lst_1', 'lst_2']), true);
   assert.equal(areStringArraysEqual(['lst_1', 'lst_2'], ['lst_2', 'lst_1']), false);
+});
+
+test('buildDefaultUserSettings and normalizeUserSettingsDoc supply compatible defaults for missing, legacy, and partial docs', () => {
+  assert.deepEqual(buildDefaultUserSettings(), {
+    seededDefaults: false,
+    accentPreset: getDefaultAccentPreset(),
+    sortPrefs: {},
+    lastAddListIds: [],
+    lastView: { tab: 'todo' },
+  });
+
+  // Non-existent Firestore doc
+  const missing = normalizeUserSettingsDoc(null);
+  assert.equal(missing.meta.exists, false);
+  assert.equal(missing.meta.needsBackfill, false);
+  assert.deepEqual(missing.settings, buildDefaultUserSettings(false));
+
+  // Legacy production doc missing all 4 preference fields and carrying deprecated defaultSort
+  const legacy = normalizeUserSettingsDoc({
+    ownerId: 'uid_1',
+    seededDefaults: true,
+    defaultSort: 'alpha',
+  });
+  assert.equal(legacy.meta.exists, true);
+  assert.equal(legacy.meta.hasLegacyDefaultSort, true);
+  assert.equal(legacy.meta.needsBackfill, true);
+  assert.deepEqual(legacy.meta.present, {
+    accentPreset: false,
+    sortPrefs: false,
+    lastAddListIds: false,
+    lastView: false,
+  });
+  assert.deepEqual(legacy.settings, {
+    seededDefaults: true,
+    accentPreset: getDefaultAccentPreset(),
+    sortPrefs: {},
+    lastAddListIds: [],
+    lastView: { tab: 'todo' },
+  });
+
+  // Partial doc with legacy 'slate' accent and invalid lastView
+  const partial = normalizeUserSettingsDoc({
+    seededDefaults: true,
+    accentPreset: 'slate',
+    sortPrefs: { todo: 'alpha' },
+    lastView: { tab: 'settings' },
+  });
+  assert.equal(partial.meta.needsBackfill, true);
+  assert.equal(partial.meta.present.accentPreset, true);
+  assert.equal(partial.meta.present.sortPrefs, true);
+  assert.equal(partial.meta.present.lastAddListIds, false);
+  assert.equal(partial.meta.present.lastView, false);
+  assert.equal(partial.settings.accentPreset, 'black');
+  assert.deepEqual(partial.settings.sortPrefs, { todo: 'alpha' });
+  assert.deepEqual(partial.settings.lastAddListIds, []);
+  assert.deepEqual(partial.settings.lastView, { tab: 'todo' });
+
+  // Fully migrated doc does NOT trigger backfill
+  const complete = normalizeUserSettingsDoc({
+    seededDefaults: true,
+    accentPreset: 'blue',
+    sortPrefs: { todo: 'alpha' },
+    lastAddListIds: ['lst_1'],
+    lastView: { tab: 'list', listId: 'lst_1' },
+  });
+  assert.equal(complete.meta.exists, true);
+  assert.equal(complete.meta.hasLegacyDefaultSort, false);
+  assert.equal(complete.meta.needsBackfill, false);
+  assert.deepEqual(complete.meta.present, {
+    accentPreset: true,
+    sortPrefs: true,
+    lastAddListIds: true,
+    lastView: true,
+  });
+  assert.equal(complete.settings.accentPreset, 'blue');
+  assert.deepEqual(complete.settings.lastView, { tab: 'list', listId: 'lst_1' });
+});
+
+test('buildCompletePreferenceFields guarantees all 4 valid fields and prunes deleted list references', () => {
+  const validLists = new Set(['lst_sanagus', 'lst_sejas']);
+  const built = buildCompletePreferenceFields({
+    base: {
+      accentPreset: 'violet',
+      sortPrefs: { todo: 'alpha', 'list:lst_deleted': 'alpha', 'list:lst_sanagus': 'alpha' },
+      lastAddListIds: ['lst_deleted', 'lst_sejas'],
+      lastView: { tab: 'list', listId: 'lst_deleted' },
+    },
+    patch: {
+      accentPreset: 'blue',
+    },
+    validListIds: validLists,
+  });
+
+  assert.deepEqual(built, {
+    accentPreset: 'blue',
+    sortPrefs: { todo: 'alpha', 'list:lst_sanagus': 'alpha' },
+    lastAddListIds: ['lst_sejas'],
+    lastView: { tab: 'todo' },
+  });
+
+  // Empty input still produces all 4 schema-valid defaults
+  assert.deepEqual(buildCompletePreferenceFields(), {
+    accentPreset: getDefaultAccentPreset(),
+    sortPrefs: {},
+    lastAddListIds: [],
+    lastView: { tab: 'todo' },
+  });
 });
 
 test('accent theme cloud sync bridge persists user changes without echoing remote cloud updates', () => {

@@ -324,7 +324,7 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
             </p>
           </div>
 
-          {/* Combined Locations & Action Row: UBIC. + scrollable chips on left, Cancelar + Añadir on right */}
+          {/* Combined Locations & Action Row: UBIC. + scrollable chips on left, Añadir on right */}
           <div className="pt-2 border-t border-slate-100 space-y-1">
             <div className="flex items-center gap-2 min-w-0">
               <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 min-w-0 flex-1">
@@ -371,25 +371,16 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
 
               <span className="h-5 w-px bg-slate-200 shrink-0" aria-hidden="true" />
 
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition cursor-pointer whitespace-nowrap"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting || !queryText.trim() || selectedListIds.length === 0}
-                  className="px-3.5 py-1.5 rounded-lg bg-accent-600 hover:bg-accent-500 disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-bold flex items-center justify-center space-x-1 shadow-xs transition cursor-pointer whitespace-nowrap"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>
-                    {selectedListIds.length > 1 ? `Añadir (${selectedListIds.length})` : 'Añadir'}
-                  </span>
-                </button>
-              </div>
+              <button
+                type="submit"
+                disabled={submitting || !queryText.trim() || selectedListIds.length === 0}
+                className="px-3.5 py-1.5 rounded-lg bg-accent-600 hover:bg-accent-500 disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-bold flex items-center justify-center space-x-1 shadow-xs transition cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>
+                  {selectedListIds.length > 1 ? `Añadir (${selectedListIds.length})` : 'Añadir'}
+                </span>
+              </button>
             </div>
             {lists.length > 0 && selectedListIds.length === 0 && (
               <p className="text-[11px] font-semibold text-amber-600">

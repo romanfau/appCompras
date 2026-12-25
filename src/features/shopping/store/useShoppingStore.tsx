@@ -24,12 +24,9 @@ import {
   type BatchWriteOp,
 } from '../../../core/firebase/firestoreHelpers';
 import { useAppCore } from '../../../core/store/useAppCore';
-import {
-  registerAccentPersistenceHandler,
-  syncAccentPresetFromCloud,
-} from '../../../core/theme/accentThemes';
 import { SHOPPING_COLLECTIONS } from '../config/collections';
 import { useShoppingSubscriptions } from '../hooks/useShoppingSubscriptions';
+import { useSyncedPreferences } from '../hooks/useSyncedPreferences';
 import { importShoppingBackupToFirestore } from '../services/backupImportService';
 import { buildBackupJson, inspectShoppingBackupJson } from '../services/backupService';
 import { syncProductionToDevelopment } from '../services/prodToDevSync';
@@ -43,8 +40,6 @@ import {
   type PersistedView,
   type ShoppingList,
   type SortMode,
-  type SortPrefsMap,
-  type UserSettings,
 } from '../types/shopping';
 import {
   makeEntryId,
@@ -54,21 +49,7 @@ import {
   sanitizeName,
   sanitizeQuantity,
 } from '../utils/normalize';
-import {
-  arePersistedViewsEqual,
-  areSortPrefsEqual,
-  areStringArraysEqual,
-  getSavedAddListIds,
-  loadSortPrefsMap,
-  resolveHistorySortMode,
-  resolveSortMode,
-  sanitizeLastAddListIds,
-  sanitizeLastView,
-  sanitizeSortPrefs,
-  saveAddListIds,
-  saveLastView,
-  saveSortPrefsMap,
-} from '../utils/viewPrefs';
+import { buildCompletePreferenceFields, loadLocalFallbackPreferences } from '../utils/viewPrefs';
 
 export interface AddProductInput {
   name: string;
@@ -142,10 +123,6 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   } = useAppCore();
 
   const [isSyncingProdToDev, setIsSyncingProdToDev] = useState(false);
-  const [sortPrefsState, setSortPrefsState] = useState<SortPrefsMap>(() => loadSortPrefsMap());
-  const [lastAddListIdsState, setLastAddListIdsState] = useState<string[]>(() =>
-    getSavedAddListIds()
-  );
 
   const seedingRef = useRef<boolean>(false);
   const syncRunningRef = useRef<boolean>(false);
@@ -159,8 +136,7 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     cloudProducts,
     cloudEntries,
     cloudSettings,
-    cloudSettingsExists,
-    hasLegacyDefaultSort,
+    cloudSettingsMeta,
     cloudLoadedFlags,
     serverSyncedFlags,
   } = useShoppingSubscriptions({
@@ -173,17 +149,10 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     onUserSignedOut: handleUserSignedOut,
   });
 
-  // Live refs so preference write helpers stay stable and never write stale data
   const cloudSettingsRef = useRef(cloudSettings);
   cloudSettingsRef.current = cloudSettings;
-  const cloudSettingsExistsRef = useRef(cloudSettingsExists);
-  cloudSettingsExistsRef.current = cloudSettingsExists;
-  const hasLegacyDefaultSortRef = useRef(hasLegacyDefaultSort);
-  hasLegacyDefaultSortRef.current = hasLegacyDefaultSort;
-  const cloudSettingsLoadedRef = useRef(cloudLoadedFlags.settings);
-  cloudSettingsLoadedRef.current = cloudLoadedFlags.settings;
-  const sortPrefsRef = useRef(sortPrefsState);
-  sortPrefsRef.current = sortPrefsState;
+  const cloudSettingsMetaRef = useRef(cloudSettingsMeta);
+  cloudSettingsMetaRef.current = cloudSettingsMeta;
 
   // =========================================================================
   // First-Run Default Locations Seeding (only after server state confirms empty)
@@ -208,28 +177,52 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const uid = user.uid;
     seedingRef.current = true;
     const uidPrefix = uid.replace(/[^a-zA-Z0-9]/g, '').slice(0, 8) || 'usr';
+    const seededListIds = DEFAULT_LOCATIONS.map((def) => `lst_${uidPrefix}_${def.slug}`);
+    const seededListIdSet = new Set(seededListIds);
 
     (async () => {
       try {
         const batch = writeBatch(db!);
         const settingsRef = doc(db!, SHOPPING_COLLECTIONS.SETTINGS, uid);
-        if (cloudSettingsExistsRef.current) {
+        const meta = cloudSettingsMetaRef.current;
+        const current = cloudSettingsRef.current;
+        const localFallback = loadLocalFallbackPreferences(seededListIdSet);
+
+        if (meta.exists) {
+          const backfillFields = meta.needsBackfill
+            ? buildCompletePreferenceFields({
+                base: {
+                  accentPreset: meta.present.accentPreset
+                    ? current.accentPreset
+                    : localFallback.accentPreset,
+                  sortPrefs: meta.present.sortPrefs ? current.sortPrefs : localFallback.sortPrefs,
+                  lastAddListIds: meta.present.lastAddListIds
+                    ? current.lastAddListIds
+                    : localFallback.lastAddListIds,
+                  lastView: meta.present.lastView ? current.lastView : localFallback.lastView,
+                },
+                validListIds: seededListIdSet,
+              })
+            : {};
+
           batch.update(settingsRef, {
             seededDefaults: true,
-            ...(hasLegacyDefaultSortRef.current ? { defaultSort: deleteField() } : {}),
+            ...backfillFields,
+            ...(meta.hasLegacyDefaultSort ? { defaultSort: deleteField() } : {}),
             updatedAt: serverTimestamp(),
           });
         } else {
           batch.set(settingsRef, {
             ownerId: uid,
             seededDefaults: true,
+            ...localFallback,
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
           });
         }
 
-        for (const def of DEFAULT_LOCATIONS) {
-          const listId = `lst_${uidPrefix}_${def.slug}`;
+        DEFAULT_LOCATIONS.forEach((def, idx) => {
+          const listId = seededListIds[idx];
           batch.set(doc(db!, SHOPPING_COLLECTIONS.LISTS, listId), {
             id: listId,
             ownerId: uid,
@@ -239,7 +232,7 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
           });
-        }
+        });
 
         await batch.commit();
       } catch (err) {
@@ -270,10 +263,6 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     () => [...cloudLists].sort((a, b) => a.order - b.order || a.createdAt - b.createdAt),
     [cloudLists]
   );
-  const listsRef = useRef(lists);
-  listsRef.current = lists;
-  const listsLoadedRef = useRef(cloudLoadedFlags.lists);
-  listsLoadedRef.current = cloudLoadedFlags.lists;
 
   const products = cloudProducts;
   const entries = cloudEntries;
@@ -284,171 +273,26 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   // =========================================================================
   // Synced User Preferences (Firestore + synchronous localStorage mirror cache)
   // =========================================================================
-  const persistSettingsPatch = useCallback(
-    (
-      patch: Partial<
-        Pick<UserSettings, 'accentPreset' | 'sortPrefs' | 'lastAddListIds' | 'lastView'>
-      >
-    ) => {
-      if (!isFirebaseConfigured || !user || !db) return;
-      if (!cloudSettingsLoadedRef.current) return;
-
-      const current = cloudSettingsRef.current;
-      const filtered: Record<string, unknown> = {};
-
-      if (patch.accentPreset !== undefined && patch.accentPreset !== current.accentPreset) {
-        filtered.accentPreset = patch.accentPreset;
-      }
-      if (patch.sortPrefs !== undefined && !areSortPrefsEqual(patch.sortPrefs, current.sortPrefs)) {
-        filtered.sortPrefs = patch.sortPrefs;
-      }
-      if (
-        patch.lastAddListIds !== undefined &&
-        !areStringArraysEqual(patch.lastAddListIds, current.lastAddListIds)
-      ) {
-        filtered.lastAddListIds = patch.lastAddListIds;
-      }
-      if (
-        patch.lastView !== undefined &&
-        !arePersistedViewsEqual(patch.lastView, current.lastView)
-      ) {
-        filtered.lastView = patch.lastView;
-      }
-
-      if (Object.keys(filtered).length === 0) return;
-
-      const settingsRef = doc(db, SHOPPING_COLLECTIONS.SETTINGS, user.uid);
-      const writePromise = cloudSettingsExistsRef.current
-        ? updateDoc(settingsRef, {
-            ...filtered,
-            ...(hasLegacyDefaultSortRef.current ? { defaultSort: deleteField() } : {}),
-            updatedAt: serverTimestamp(),
-          })
-        : setDoc(settingsRef, {
-            ownerId: user.uid,
-            seededDefaults: listsRef.current.length > 0,
-            ...filtered,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-
-      // Fire-and-forget: localStorage mirror already updated synchronously,
-      // IndexedDB queues offline writes, and rolling-deploy rule mismatches
-      // never crash or block the shopping workspace.
-      void writePromise.catch((err) => {
-        if (!isTransientFirestoreUnavailable(err)) {
-          console.warn(
-            'User preference sync skipped (local cache remains active):',
-            err instanceof Error ? err.message : String(err)
-          );
-        }
-      });
-    },
-    [user]
-  );
-
-  // 1. Accent theme bidirectional sync (only applies cloud value if present)
-  useEffect(() => {
-    if (!user) return;
-    return registerAccentPersistenceHandler((preset) => {
-      persistSettingsPatch({ accentPreset: preset });
-    });
-  }, [user, persistSettingsPatch]);
-
-  useEffect(() => {
-    if (!cloudSettings.accentPreset) return;
-    syncAccentPresetFromCloud(cloudSettings.accentPreset);
-  }, [cloudSettings.accentPreset]);
-
-  // 2. Per-view sort preferences live sync
-  useEffect(() => {
-    if (!cloudSettings.sortPrefs) return;
-    setSortPrefsState((prev) => {
-      if (areSortPrefsEqual(prev, cloudSettings.sortPrefs)) return prev;
-      saveSortPrefsMap(cloudSettings.sortPrefs!);
-      return cloudSettings.sortPrefs!;
-    });
-  }, [cloudSettings.sortPrefs]);
-
-  // 3. Last add locations live sync (saved only when pressing Añadir)
-  useEffect(() => {
-    if (!cloudSettings.lastAddListIds) return;
-    setLastAddListIdsState((prev) => {
-      if (areStringArraysEqual(prev, cloudSettings.lastAddListIds)) return prev;
-      if (cloudSettings.lastAddListIds!.length > 0) {
-        saveAddListIds(cloudSettings.lastAddListIds!);
-      }
-      return cloudSettings.lastAddListIds!;
-    });
-  }, [cloudSettings.lastAddListIds]);
-
-  const getSortMode = useCallback(
-    (scopeKey: string, fallback: SortMode = 'updatedAt'): SortMode =>
-      resolveSortMode(sortPrefsState, scopeKey, fallback),
-    [sortPrefsState]
-  );
-
-  const setSortMode = useCallback(
-    (scopeKey: string, mode: SortMode) => {
-      const validListIds = listsLoadedRef.current
-        ? new Set(listsRef.current.map((l) => l.id))
-        : undefined;
-      const next = sanitizeSortPrefs({ ...sortPrefsRef.current, [scopeKey]: mode }, validListIds);
-      sortPrefsRef.current = next;
-      setSortPrefsState(next);
-      saveSortPrefsMap(next);
-      persistSettingsPatch({ sortPrefs: next });
-    },
-    [persistSettingsPatch]
-  );
-
-  const historySortMode = useMemo(
-    () => resolveHistorySortMode(sortPrefsState),
-    [sortPrefsState]
-  );
-
-  const setHistorySortMode = useCallback(
-    (mode: HistorySortMode) => {
-      const validListIds = listsLoadedRef.current
-        ? new Set(listsRef.current.map((l) => l.id))
-        : undefined;
-      const next = sanitizeSortPrefs({ ...sortPrefsRef.current, history: mode }, validListIds);
-      sortPrefsRef.current = next;
-      setSortPrefsState(next);
-      saveSortPrefsMap(next);
-      persistSettingsPatch({ sortPrefs: next });
-    },
-    [persistSettingsPatch]
-  );
-
-  const saveLastAddListIds = useCallback(
-    (listIds: readonly string[]) => {
-      const validListIds = listsLoadedRef.current
-        ? new Set(listsRef.current.map((l) => l.id))
-        : undefined;
-      const clean = sanitizeLastAddListIds(listIds, validListIds);
-      if (clean.length === 0) return;
-      setLastAddListIdsState(clean);
-      saveAddListIds(clean);
-      persistSettingsPatch({ lastAddListIds: clean });
-    },
-    [persistSettingsPatch]
-  );
-
-  const saveLastViewPreference = useCallback(
-    (view: PersistedView) => {
-      const safe = sanitizeLastView(view);
-      if (!safe) return;
-      saveLastView(safe);
-      persistSettingsPatch({ lastView: safe });
-    },
-    [persistSettingsPatch]
-  );
-
-  const cloudLastView = cloudSettings.lastView ?? null;
-  const isInitialCloudViewReady = Boolean(
-    user && serverSyncedFlags.settings && serverSyncedFlags.lists
-  );
+  const {
+    getSortMode,
+    setSortMode,
+    historySortMode,
+    setHistorySortMode,
+    lastAddListIds,
+    saveLastAddListIds,
+    cloudLastView,
+    isInitialCloudViewReady,
+    saveLastViewPreference,
+  } = useSyncedPreferences({
+    user,
+    lists,
+    listsLoaded: cloudLoadedFlags.lists,
+    settingsLoaded: cloudLoadedFlags.settings,
+    serverSettingsSynced: serverSyncedFlags.settings,
+    serverListsSynced: serverSyncedFlags.lists,
+    cloudSettings,
+    cloudSettingsMeta,
+  });
 
   // =========================================================================
   // Locations (Lists) CRUD
@@ -1033,7 +877,7 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       setSortMode,
       historySortMode,
       setHistorySortMode,
-      lastAddListIds: lastAddListIdsState,
+      lastAddListIds,
       saveLastAddListIds,
       cloudLastView,
       isInitialCloudViewReady,
@@ -1065,7 +909,7 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       setSortMode,
       historySortMode,
       setHistorySortMode,
-      lastAddListIdsState,
+      lastAddListIds,
       saveLastAddListIds,
       cloudLastView,
       isInitialCloudViewReady,

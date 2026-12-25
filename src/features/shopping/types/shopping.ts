@@ -50,10 +50,24 @@ export type SortPrefsMap = Record<string, SortMode | HistorySortMode>;
 
 export interface UserSettings {
   seededDefaults: boolean;
-  accentPreset?: AccentPresetId;
-  sortPrefs?: SortPrefsMap;
-  lastAddListIds?: string[];
-  lastView?: PersistedView;
+  accentPreset: AccentPresetId;
+  sortPrefs: SortPrefsMap;
+  lastAddListIds: string[];
+  lastView: PersistedView;
+}
+
+export interface UserSettingsPresence {
+  accentPreset: boolean;
+  sortPrefs: boolean;
+  lastAddListIds: boolean;
+  lastView: boolean;
+}
+
+export interface UserSettingsSnapshotMeta {
+  exists: boolean;
+  hasLegacyDefaultSort: boolean;
+  needsBackfill: boolean;
+  present: UserSettingsPresence;
 }
 
 export interface EnrichedEntry {
