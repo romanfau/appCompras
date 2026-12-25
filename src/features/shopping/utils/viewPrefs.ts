@@ -368,26 +368,6 @@ export function saveSortPrefsMap(next: SortPrefsMap): void {
   }
 }
 
-export function getSavedSort(scopeKey: string, fallback: SortMode = 'updatedAt'): SortMode {
-  return resolveSortMode(loadSortPrefsMap(), scopeKey, fallback);
-}
-
-export function saveSort(scopeKey: string, mode: SortMode): void {
-  const current = loadSortPrefsMap();
-  current[scopeKey] = mode;
-  saveSortPrefsMap(current);
-}
-
-export function getSavedHistorySort(): HistorySortMode {
-  return resolveHistorySortMode(loadSortPrefsMap());
-}
-
-export function saveHistorySort(mode: HistorySortMode): void {
-  const current = loadSortPrefsMap();
-  current['history'] = mode;
-  saveSortPrefsMap(current);
-}
-
 export function getSavedAddListIds(): string[] {
   try {
     if (typeof localStorage === 'undefined') return [];

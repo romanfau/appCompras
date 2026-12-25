@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Plus, Search, ShoppingCart, Star, X } from 'lucide-react';
+import { Plus, Search, ShoppingCart, Star, X } from 'lucide-react';
 import { useEscapeKey } from '../../../core/hooks/useEscapeKey';
 import { FIELD_LIMITS, type CatalogProduct } from '../types/shopping';
 import { useShoppingStore } from '../store/useShoppingStore';
@@ -9,12 +9,14 @@ import {
   sanitizeQuantity,
 } from '../utils/normalize';
 import { HistoryQuickPickList } from './HistoryQuickPickList';
+import { LocationChipsSelector } from './LocationChipsSelector';
 import { QuantityStepper } from './QuantityStepper';
 
 interface AddProductSheetProps {
   open: boolean;
   defaultListId: string | null; // Preselected location when opened from a specific list
   initialProduct?: CatalogProduct | null; // Optional prefilled product (e.g., from Favorites)
+  initialQuery?: string; // Optional prefilled search text (e.g., from empty filter state)
   onClose: () => void;
 }
 
@@ -22,6 +24,7 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
   open,
   defaultListId,
   initialProduct = null,
+  initialQuery = '',
   onClose,
 }) => {
   const {
@@ -56,7 +59,7 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
         setIsFavorite(initialProduct.isFavorite);
         syncedMatchIdRef.current = initialProduct.id;
       } else {
-        setQueryText('');
+        setQueryText(initialQuery.trim());
         setIsFavorite(false);
         syncedMatchIdRef.current = null;
       }
@@ -97,7 +100,7 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
     if (!open) {
       wasOpenRef.current = false;
     }
-  }, [open, defaultListId, initialProduct, lists, lastAddListIds]);
+  }, [open, defaultListId, initialProduct, initialQuery, lists, lastAddListIds]);
 
   // Keep selected destinations valid if lists change while sheet is open
   useEffect(() => {
@@ -327,47 +330,11 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
           {/* Combined Locations & Action Row: UBIC. + scrollable chips on left, Añadir on right */}
           <div className="pt-2 border-t border-slate-100 space-y-1">
             <div className="flex items-center gap-2 min-w-0">
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 min-w-0 flex-1">
-                <span className="text-[11px] font-bold text-slate-600 uppercase tracking-wider shrink-0">
-                  UBIC.
-                </span>
-                {lists.length === 0 ? (
-                  <span className="text-xs text-slate-500 whitespace-nowrap">
-                    Sin ubicaciones
-                  </span>
-                ) : (
-                  lists.map((loc) => {
-                    const selected = selectedListIds.includes(loc.id);
-                    return (
-                      <button
-                        key={loc.id}
-                        type="button"
-                        onClick={() => toggleLocationChip(loc.id)}
-                        aria-pressed={selected}
-                        style={
-                          selected
-                            ? { backgroundColor: loc.color, color: '#ffffff', borderColor: loc.color }
-                            : {
-                                backgroundColor: `${loc.color}14`,
-                                color: loc.color,
-                                borderColor: `${loc.color}3D`,
-                              }
-                        }
-                        className={`inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full border text-xs font-semibold transition cursor-pointer whitespace-nowrap shrink-0 ${
-                          selected ? 'shadow-2xs' : 'hover:brightness-95'
-                        }`}
-                      >
-                        <span
-                          className="w-2 h-2 rounded-full shrink-0"
-                          style={{ backgroundColor: selected ? '#ffffff' : loc.color }}
-                        />
-                        <span>{loc.name}</span>
-                        {selected && <Check className="w-3 h-3 text-white" />}
-                      </button>
-                    );
-                  })
-                )}
-              </div>
+              <LocationChipsSelector
+                lists={lists}
+                selectedListIds={selectedListIds}
+                onToggle={toggleLocationChip}
+              />
 
               <span className="h-5 w-px bg-slate-200 shrink-0" aria-hidden="true" />
 

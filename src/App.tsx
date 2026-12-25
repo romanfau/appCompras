@@ -1,9 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { AppCoreProvider, useAppCore } from './core/store/useAppCore';
 import { CoreLayout } from './core/components/CoreLayout';
 import { ErrorBoundary } from './core/components/ErrorBoundary';
 import { useHorizontalSwipe } from './core/hooks/useHorizontalSwipe';
+import { copyTextToClipboard } from './core/utils/clipboard';
 import {
   type CatalogProduct,
   type EnrichedEntry,
@@ -14,10 +15,19 @@ import { ShoppingProvider, useShoppingStore } from './features/shopping/store/us
 import { ShoppingListView } from './features/shopping/components/ShoppingListView';
 import { ShoppingSubHeader } from './features/shopping/components/ShoppingSubHeader';
 import { FavoritesView } from './features/shopping/components/FavoritesView';
-import { SettingsView } from './features/shopping/components/SettingsView';
 import { AddProductSheet } from './features/shopping/components/AddProductSheet';
 import { EditEntryModal } from './features/shopping/components/EditEntryModal';
+import {
+  formatShoppingListAsText,
+  selectVisibleEntries,
+} from './features/shopping/utils/formatListText';
 import { loadLastView, saveLastView } from './features/shopping/utils/viewPrefs';
+
+const SettingsView = lazy(() =>
+  import('./features/shopping/components/SettingsView').then((m) => ({
+    default: m.SettingsView,
+  }))
+);
 
 type NavDestination =
   | { tab: 'todo'; listId: null }
@@ -57,7 +67,7 @@ const ShoppingBrandEmblem: React.FC = () => (
 );
 
 const ShoppingWorkspace: React.FC = () => {
-  const { user, authReady } = useAppCore();
+  const { user, authReady, pushToast } = useAppCore();
   const {
     isLoadingData,
     lists,
@@ -93,6 +103,7 @@ const ShoppingWorkspace: React.FC = () => {
   const [addSheetOpen, setAddSheetOpen] = useState(false);
   const [addDefaultListId, setAddDefaultListId] = useState<string | null>(null);
   const [addPrefillProduct, setAddPrefillProduct] = useState<CatalogProduct | null>(null);
+  const [addPrefillQuery, setAddPrefillQuery] = useState('');
   const [editingEntry, setEditingEntry] = useState<EnrichedEntry | null>(null);
 
   // Clear stale search filter when changing view
@@ -240,12 +251,55 @@ const ShoppingWorkspace: React.FC = () => {
     onSwipeRight: handleSwipePrev,
   });
 
-  const handleOpenAdd = (defaultList: string | null, prefillProduct: CatalogProduct | null = null) => {
+  const handleOpenAdd = (
+    defaultList: string | null,
+    prefillProduct: CatalogProduct | null = null,
+    prefillQuery = ''
+  ) => {
     hasUserInteractedRef.current = true;
     setAddDefaultListId(defaultList);
     setAddPrefillProduct(prefillProduct);
+    setAddPrefillQuery(prefillQuery);
     setAddSheetOpen(true);
   };
+
+  const visibleListEntries = useMemo(() => {
+    if (activeTab !== 'todo' && activeTab !== 'list') return [];
+    const targetListId = activeTab === 'list' ? activeList?.id ?? null : null;
+    if (activeTab === 'list' && !targetListId) return [];
+    return selectVisibleEntries({
+      lists,
+      products,
+      entries,
+      activeListId: targetListId,
+      searchFilter,
+      sortMode,
+    });
+  }, [activeTab, activeList, lists, products, entries, searchFilter, sortMode]);
+
+  const handleCopyVisibleList = useCallback(async (): Promise<boolean> => {
+    if (visibleListEntries.length === 0) return false;
+    const text = formatShoppingListAsText({
+      activeList: activeTab === 'list' ? activeList : null,
+      lists,
+      items: visibleListEntries,
+      searchFilter,
+    });
+    if (!text) return false;
+    const copied = await copyTextToClipboard(text);
+    if (copied) {
+      pushToast({
+        message:
+          activeTab === 'list' && activeList
+            ? `Lista "${activeList.name}" copiada como texto.`
+            : 'Lista de la compra copiada como texto.',
+        tone: 'success',
+      });
+    } else {
+      pushToast({ message: 'No se pudo copiar al portapapeles.', tone: 'warning' });
+    }
+    return copied;
+  }, [visibleListEntries, activeTab, activeList, lists, searchFilter, pushToast]);
 
   const handleSelectEntry = useCallback((entry: EnrichedEntry) => {
     hasUserInteractedRef.current = true;
@@ -286,11 +340,13 @@ const ShoppingWorkspace: React.FC = () => {
           favoritesCount={favoritesCount}
           searchFilter={searchFilter}
           sortMode={sortMode}
+          canCopyList={visibleListEntries.length > 0}
           onOpenTodo={openTodo}
           onOpenList={openList}
           onOpenFavorites={openFavorites}
           onSearchFilterChange={handleSearchFilterChange}
           onSortChange={handleSortChange}
+          onCopyList={handleCopyVisibleList}
           onAddClick={() => handleOpenAdd(currentDefaultListForAdd)}
         />
       }
@@ -299,7 +355,7 @@ const ShoppingWorkspace: React.FC = () => {
           <button
             type="button"
             onClick={() => handleOpenAdd(currentDefaultListForAdd)}
-            className="sm:hidden fixed right-4 bottom-5 z-30 inline-flex items-center gap-1.5 h-11 rounded-xl bg-accent-600 hover:bg-accent-500 active:scale-95 text-white px-4 text-xs font-bold shadow-lg shadow-slate-900/20 transition-transform cursor-pointer"
+            className="sm:hidden fixed right-4 bottom-[calc(1.25rem+env(safe-area-inset-bottom,0px))] z-30 inline-flex items-center gap-1.5 h-11 rounded-xl bg-accent-600 hover:bg-accent-500 active:scale-95 text-white px-4 text-xs font-bold shadow-lg shadow-slate-900/20 transition-transform cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>Añadir</span>
@@ -312,9 +368,11 @@ const ShoppingWorkspace: React.FC = () => {
             open={addSheetOpen}
             defaultListId={addDefaultListId}
             initialProduct={addPrefillProduct}
+            initialQuery={addPrefillQuery}
             onClose={() => {
               setAddSheetOpen(false);
               setAddPrefillProduct(null);
+              setAddPrefillQuery('');
             }}
           />
 
@@ -329,7 +387,7 @@ const ShoppingWorkspace: React.FC = () => {
             activeListId={null}
             searchFilter={searchFilter}
             sortMode={sortMode}
-            onOpenAdd={(listId, prod) => handleOpenAdd(listId, prod ?? null)}
+            onOpenAdd={(listId, prod, query) => handleOpenAdd(listId, prod ?? null, query ?? '')}
             onSelectEntry={handleSelectEntry}
             onNavigateToList={openList}
           />
@@ -340,7 +398,7 @@ const ShoppingWorkspace: React.FC = () => {
             activeListId={activeList.id}
             searchFilter={searchFilter}
             sortMode={sortMode}
-            onOpenAdd={(listId, prod) => handleOpenAdd(listId, prod ?? null)}
+            onOpenAdd={(listId, prod, query) => handleOpenAdd(listId, prod ?? null, query ?? '')}
             onSelectEntry={handleSelectEntry}
             onNavigateToList={openList}
           />
@@ -365,7 +423,22 @@ const ShoppingWorkspace: React.FC = () => {
           />
         )}
 
-        {activeTab === 'settings' && <SettingsView />}
+        {activeTab === 'settings' && (
+          <Suspense
+            fallback={
+              <div className="space-y-4 animate-pulse">
+                {[1, 2, 3].map((i) => (
+                  <div
+                    key={i}
+                    className="h-36 bg-white rounded-2xl border border-slate-200 shadow-xs"
+                  />
+                ))}
+              </div>
+            }
+          >
+            <SettingsView />
+          </Suspense>
+        )}
       </div>
     </CoreLayout>
   );

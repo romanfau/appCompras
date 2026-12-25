@@ -3,11 +3,8 @@ import { Check, Pencil, Plus, ShoppingBag, Sparkles, Star } from 'lucide-react';
 import { isDevDatabase } from '../../../core/firebase/config';
 import type { CatalogProduct, EnrichedEntry, SortMode } from '../types/shopping';
 import { useShoppingStore } from '../store/useShoppingStore';
-import {
-  compareAlphaEs,
-  formatProductDisplay,
-  normalizeProductName,
-} from '../utils/normalize';
+import { formatProductDisplay } from '../utils/normalize';
+import { selectVisibleEntries } from '../utils/formatListText';
 import { QuickRestockRail } from './QuickRestockRail';
 
 interface ShoppingListViewProps {
@@ -15,7 +12,11 @@ interface ShoppingListViewProps {
   activeListId: string | null;
   searchFilter: string;
   sortMode: SortMode;
-  onOpenAdd: (defaultListId: string | null, prefillProduct?: CatalogProduct | null) => void;
+  onOpenAdd: (
+    defaultListId: string | null,
+    prefillProduct?: CatalogProduct | null,
+    prefillQuery?: string
+  ) => void;
   onSelectEntry: (item: EnrichedEntry) => void;
   onNavigateToList: (listId: string) => void;
 }
@@ -46,42 +47,18 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
     [lists, activeListId]
   );
 
-  const productMap = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
-  const listMap = useMemo(() => new Map(lists.map((l) => [l.id, l])), [lists]);
-
-  const enrichedItems = useMemo<EnrichedEntry[]>(() => {
-    const normFilter = normalizeProductName(searchFilter);
-    const result: EnrichedEntry[] = [];
-
-    for (const entry of entries) {
-      if (activeListId && entry.listId !== activeListId) continue;
-      const product = productMap.get(entry.productId);
-      const list = listMap.get(entry.listId);
-      // Strict rule: entries must belong to an existing real list and valid catalog product
-      if (!product || !list) continue;
-
-      if (normFilter) {
-        const matchesProd = product.normalizedName.includes(normFilter);
-        const matchesList = normalizeProductName(list.name).includes(normFilter);
-        if (!matchesProd && !matchesList) continue;
-      }
-
-      result.push({ entry, product, list });
-    }
-
-    result.sort((a, b) => {
-      if (sortMode === 'alpha') {
-        const cmp = compareAlphaEs(a.product.name, b.product.name);
-        if (cmp !== 0) return cmp;
-        return compareAlphaEs(a.list.name, b.list.name);
-      }
-      const aMod = Math.max(a.entry.updatedAt, a.product.updatedAt);
-      const bMod = Math.max(b.entry.updatedAt, b.product.updatedAt);
-      return bMod - aMod;
-    });
-
-    return result;
-  }, [entries, activeListId, productMap, listMap, searchFilter, sortMode]);
+  const enrichedItems = useMemo<EnrichedEntry[]>(
+    () =>
+      selectVisibleEntries({
+        lists,
+        products,
+        entries,
+        activeListId,
+        searchFilter,
+        sortMode,
+      }),
+    [lists, products, entries, activeListId, searchFilter, sortMode]
+  );
 
   // Quick-restock history for wide desktop right rail (most recently checked off first)
   const recentHistory = useMemo(() => {
@@ -147,11 +124,15 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
             <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
               <button
                 type="button"
-                onClick={() => onOpenAdd(activeListId)}
-                className="inline-flex items-center space-x-1.5 px-4 py-2 text-xs font-bold rounded-lg bg-accent-600 hover:bg-accent-500 text-white shadow-xs transition cursor-pointer"
+                onClick={() => onOpenAdd(activeListId, null, searchFilter.trim() || undefined)}
+                className="inline-flex items-center space-x-1.5 px-4 py-2 text-xs font-bold rounded-lg bg-accent-600 hover:bg-accent-500 text-white shadow-xs transition cursor-pointer max-w-full"
               >
-                <Plus className="w-4 h-4" />
-                <span>Añadir producto</span>
+                <Plus className="w-4 h-4 shrink-0" />
+                <span className="truncate">
+                  {searchFilter.trim()
+                    ? `Añadir "${searchFilter.trim()}"`
+                    : 'Añadir producto'}
+                </span>
               </button>
               {isDevDatabase && products.length === 0 && entries.length === 0 && !searchFilter && (
                 <button

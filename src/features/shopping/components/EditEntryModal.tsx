@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Check, Star, X } from 'lucide-react';
 import { useEscapeKey } from '../../../core/hooks/useEscapeKey';
 import { FIELD_LIMITS, type EnrichedEntry } from '../types/shopping';
 import { useShoppingStore } from '../store/useShoppingStore';
 import { sanitizeQuantity } from '../utils/normalize';
+import { LocationChipsSelector } from './LocationChipsSelector';
 import { QuantityStepper } from './QuantityStepper';
 
 interface EditEntryModalProps {
@@ -12,19 +13,40 @@ interface EditEntryModalProps {
 }
 
 export const EditEntryModal: React.FC<EditEntryModalProps> = ({ item, onClose }) => {
-  const { lists, products, entries, updateEntryQuantity, renameProduct, toggleFavorite } =
+  const { lists, products, entries, updateEntryLocations, renameProduct, toggleFavorite } =
     useShoppingStore();
 
   const [quantity, setQuantity] = useState('1');
   const [name, setName] = useState('');
+  const [selectedListIds, setSelectedListIds] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
+  const initializedEntryIdRef = useRef<string | null>(null);
 
+  // Initialize form state ONLY when opening a modal entry (not on live Firestore updates)
   useEffect(() => {
-    if (item) {
-      setQuantity(item.entry.quantity);
-      setName(item.product.name);
+    if (!item) {
+      initializedEntryIdRef.current = null;
+      return;
     }
-  }, [item]);
+    if (initializedEntryIdRef.current === item.entry.id) return;
+    initializedEntryIdRef.current = item.entry.id;
+
+    setQuantity(item.entry.quantity);
+    setName(item.product.name);
+
+    const assignedSet = new Set(
+      entries.filter((e) => e.productId === item.product.id).map((e) => e.listId)
+    );
+    assignedSet.add(item.entry.listId);
+    const orderedAssigned = lists.map((l) => l.id).filter((id) => assignedSet.has(id));
+    setSelectedListIds(orderedAssigned.length > 0 ? orderedAssigned : [item.entry.listId]);
+  }, [item, entries, lists]);
+
+  // Keep selected destinations valid if lists change while modal is open
+  useEffect(() => {
+    if (!item) return;
+    setSelectedListIds((prev) => prev.filter((id) => lists.some((l) => l.id === id)));
+  }, [item, lists]);
 
   useEscapeKey(Boolean(item), onClose);
 
@@ -32,21 +54,42 @@ export const EditEntryModal: React.FC<EditEntryModalProps> = ({ item, onClose })
 
   const entry = entries.find((e) => e.id === item.entry.id) ?? item.entry;
   const product = products.find((p) => p.id === item.product.id) ?? item.product;
-  const list = lists.find((l) => l.id === item.list.id) ?? item.list;
+  const currentList = lists.find((l) => l.id === item.list.id) ?? item.list;
+
+  const toggleLocationChip = (listId: string) => {
+    setSelectedListIds((prev) =>
+      prev.includes(listId) ? prev.filter((id) => id !== listId) : [...prev, listId]
+    );
+  };
+
+  const singleSelectedList =
+    selectedListIds.length === 1
+      ? lists.find((l) => l.id === selectedListIds[0]) ?? currentList
+      : null;
+
+  const headerTitle = singleSelectedList
+    ? `Editar en ${singleSelectedList.name}`
+    : selectedListIds.length > 1
+      ? `Editar (${selectedListIds.length} ubicaciones)`
+      : `Editar en ${currentList.name}`;
+
+  const headerDotColor = singleSelectedList?.color ?? currentList.color;
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return;
+    if (!name.trim() || selectedListIds.length === 0) return;
     setSaving(true);
     try {
-      const nextQty = sanitizeQuantity(quantity);
-      if (nextQty !== entry.quantity) {
-        await updateEntryQuantity(entry.id, nextQty);
-      }
       if (name.trim() !== product.name) {
         const renamed = await renameProduct(product.id, name);
         if (!renamed) return;
       }
+      const ok = await updateEntryLocations({
+        entryId: entry.id,
+        targetListIds: selectedListIds,
+        quantity: sanitizeQuantity(quantity),
+      });
+      if (!ok) return;
       onClose();
     } finally {
       setSaving(false);
@@ -69,11 +112,11 @@ export const EditEntryModal: React.FC<EditEntryModalProps> = ({ item, onClose })
         <div className="px-4 py-2.5 bg-slate-900 text-white flex items-center justify-between shrink-0">
           <div className="flex items-center space-x-2 min-w-0">
             <span
-              className="w-2.5 h-2.5 rounded-full shrink-0"
-              style={{ backgroundColor: list.color }}
+              className="w-2.5 h-2.5 rounded-full shrink-0 transition-colors"
+              style={{ backgroundColor: headerDotColor }}
             />
             <h2 id="edit-entry-title" className="font-bold text-sm truncate">
-              Editar en {list.name}
+              {headerTitle}
             </h2>
           </div>
           <div className="flex items-center space-x-1 shrink-0">
@@ -143,15 +186,31 @@ export const EditEntryModal: React.FC<EditEntryModalProps> = ({ item, onClose })
             </p>
           </div>
 
-          <div className="pt-2 border-t border-slate-100 flex items-center justify-end">
-            <button
-              type="submit"
-              disabled={saving || !name.trim()}
-              className="px-3.5 py-1.5 rounded-lg bg-accent-600 hover:bg-accent-500 disabled:opacity-50 text-white text-xs font-bold flex items-center space-x-1 shadow-xs transition cursor-pointer whitespace-nowrap"
-            >
-              <Check className="w-3.5 h-3.5" />
-              <span>Guardar</span>
-            </button>
+          {/* Combined Multi-Location Chips & Save Action Row (identical to AddProductSheet) */}
+          <div className="pt-2 border-t border-slate-100 space-y-1">
+            <div className="flex items-center gap-2 min-w-0">
+              <LocationChipsSelector
+                lists={lists}
+                selectedListIds={selectedListIds}
+                onToggle={toggleLocationChip}
+              />
+
+              <span className="h-5 w-px bg-slate-200 shrink-0" aria-hidden="true" />
+
+              <button
+                type="submit"
+                disabled={saving || !name.trim() || selectedListIds.length === 0}
+                className="px-3.5 py-1.5 rounded-lg bg-accent-600 hover:bg-accent-500 disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-bold flex items-center space-x-1 shadow-xs transition cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Check className="w-3.5 h-3.5" />
+                <span>Guardar</span>
+              </button>
+            </div>
+            {lists.length > 0 && selectedListIds.length === 0 && (
+              <p className="text-[11px] font-semibold text-amber-600">
+                Elige al menos una ubicación
+              </p>
+            )}
           </div>
         </form>
       </div>

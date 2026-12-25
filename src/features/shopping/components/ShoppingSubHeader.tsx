@@ -1,5 +1,5 @@
-import React, { useEffect, useRef } from 'react';
-import { ListChecks, Plus, Search, Star, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Check, Copy, ListChecks, Plus, Search, Star, X } from 'lucide-react';
 import type { ShoppingList, SortMode, ViewTab } from '../types/shopping';
 import { SortControl } from './SortControl';
 
@@ -12,11 +12,13 @@ interface ShoppingSubHeaderProps {
   favoritesCount: number;
   searchFilter: string;
   sortMode: SortMode;
+  canCopyList?: boolean;
   onOpenTodo: () => void;
   onOpenList: (listId: string) => void;
   onOpenFavorites: () => void;
   onSearchFilterChange: (next: string) => void;
   onSortChange: (next: SortMode) => void;
+  onCopyList?: () => Promise<boolean> | boolean;
   onAddClick: () => void;
 }
 
@@ -34,14 +36,26 @@ export const ShoppingSubHeader: React.FC<ShoppingSubHeaderProps> = ({
   favoritesCount,
   searchFilter,
   sortMode,
+  canCopyList = false,
   onOpenTodo,
   onOpenList,
   onOpenFavorites,
   onSearchFilterChange,
   onSortChange,
+  onCopyList,
   onAddClick,
 }) => {
   const navRef = useRef<HTMLElement>(null);
+  const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   // Smoothly keep the active chip visible in the horizontal bar after swiping or tapping
   useEffect(() => {
@@ -52,6 +66,20 @@ export const ShoppingSubHeader: React.FC<ShoppingSubHeaderProps> = ({
       activeChip.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
     }
   }, [activeTab, selectedListId]);
+
+  const handleCopyClick = async () => {
+    if (!onCopyList || !canCopyList) return;
+    const ok = await onCopyList();
+    if (!ok) return;
+    setCopied(true);
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+    }
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopied(false);
+      copyTimerRef.current = null;
+    }, 1800);
+  };
 
   return (
     <div className="bg-white/95 backdrop-blur-xs border-b border-slate-200 shadow-2xs">
@@ -181,6 +209,23 @@ export const ShoppingSubHeader: React.FC<ShoppingSubHeaderProps> = ({
             </div>
 
             <SortControl value={sortMode} onChange={onSortChange} />
+
+            {(activeTab === 'todo' || activeTab === 'list') && onCopyList && (
+              <button
+                type="button"
+                disabled={!canCopyList}
+                onClick={() => void handleCopyClick()}
+                title={copied ? 'Lista copiada' : 'Copiar lista como texto'}
+                aria-label={copied ? 'Lista copiada al portapapeles' : 'Copiar lista como texto'}
+                className={`p-1.5 rounded-lg border transition shrink-0 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                  copied
+                    ? 'bg-accent-50 border-accent-300 text-accent-700'
+                    : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-accent-600'
+                }`}
+              >
+                {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+              </button>
+            )}
 
             <button
               type="button"

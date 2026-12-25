@@ -10,7 +10,7 @@ export const ToastContainer: React.FC = () => {
   return (
     <div
       aria-live="polite"
-      className="fixed left-3 right-3 bottom-20 sm:bottom-5 sm:left-auto sm:right-5 sm:w-[360px] z-50 flex flex-col gap-2 pointer-events-none"
+      className="fixed left-3 right-3 bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] sm:bottom-5 sm:left-auto sm:right-5 sm:w-[360px] z-50 flex flex-col gap-2 pointer-events-none"
     >
       {toasts.map((toast) => {
         const bgClass =

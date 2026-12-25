@@ -383,3 +383,103 @@ test('AddProductSheet and EditEntryModal omit redundant Cancelar button while ke
     );
   }
 });
+
+test('firebase.json sets defensive HTTP security headers while allowing Google Sign-In popups', () => {
+  const firebaseJson = readJson<{
+    hosting: {
+      headers: Array<{ source: string; headers: Array<{ key: string; value: string }> }>;
+    };
+  }>('firebase.json');
+
+  const globalRule = firebaseJson.hosting.headers.find((h) => h.source === '**');
+  assert.ok(globalRule, 'firebase.json must define a global "**" headers rule');
+
+  const headerMap = new Map(
+    globalRule.headers.map((h) => [h.key.toLowerCase(), h.value])
+  );
+  assert.equal(headerMap.get('x-content-type-options'), 'nosniff');
+  assert.equal(headerMap.get('x-frame-options'), 'SAMEORIGIN');
+  assert.equal(headerMap.get('referrer-policy'), 'strict-origin-when-cross-origin');
+  assert.ok(headerMap.get('permissions-policy')?.includes('camera=()'));
+  assert.equal(
+    headerMap.get('cross-origin-opener-policy'),
+    'same-origin-allow-popups',
+    'COOP must allow popups so Firebase Google signInWithPopup works'
+  );
+});
+
+test('vite.config.ts avoids deprecated __dirname and configures vendor code splitting', () => {
+  const viteConfigText = fs.readFileSync(path.join(ROOT, 'vite.config.ts'), 'utf8');
+  assert.ok(
+    !viteConfigText.includes('__dirname'),
+    'vite.config.ts should use import.meta.dirname instead of deprecated __dirname'
+  );
+  assert.ok(
+    viteConfigText.includes('import.meta.dirname'),
+    'vite.config.ts must resolve paths using import.meta.dirname'
+  );
+  assert.ok(
+    viteConfigText.includes('codeSplitting') && viteConfigText.includes('vendor-firebase'),
+    'vite.config.ts must split heavy vendor chunks (vendor-firebase, vendor-react)'
+  );
+});
+
+test('SHOPPING_COLLECTIONS displayed in SettingsView matches all Firestore collections in firebase-blueprint.json and firestore.rules', () => {
+  const identity = readJson<{ collectionPrefix: string }>('app.identity.json');
+  const blueprint = readJson<{ firestore: Record<string, unknown> }>('firebase-blueprint.json');
+  const collectionsText = fs.readFileSync(
+    path.join(ROOT, 'src/features/shopping/config/collections.ts'),
+    'utf8'
+  );
+  const settingsViewText = fs.readFileSync(
+    path.join(ROOT, 'src/features/shopping/components/SettingsView.tsx'),
+    'utf8'
+  );
+  const rulesText = fs.readFileSync(path.join(ROOT, 'firestore.rules'), 'utf8');
+
+  const codeCollections = Array.from(
+    collectionsText.matchAll(/collectionName\(\s*'([^']+)'\s*\)/g)
+  )
+    .map((m) => `${identity.collectionPrefix}${m[1]}`)
+    .sort();
+
+  const blueprintCollections = Object.keys(blueprint.firestore)
+    .map((p) => p.replace(/^\//, '').split('/')[0])
+    .sort();
+
+  const rulesCollections = Array.from(
+    rulesText.matchAll(/match\s+\/([a-zA-Z0-9_]+)\/\{[a-zA-Z0-9_]+\}/g)
+  )
+    .map((m) => m[1])
+    .filter((name) => name !== 'databases')
+    .sort();
+
+  assert.deepEqual(
+    codeCollections,
+    blueprintCollections,
+    'SHOPPING_COLLECTIONS must match all collections declared in firebase-blueprint.json'
+  );
+  assert.deepEqual(
+    codeCollections,
+    rulesCollections,
+    'SHOPPING_COLLECTIONS must match all collections declared in firestore.rules'
+  );
+  assert.ok(
+    settingsViewText.includes('Object.values(SHOPPING_COLLECTIONS)'),
+    'SettingsView must display the complete list from Object.values(SHOPPING_COLLECTIONS)'
+  );
+});
+
+test('AddProductSheet and EditEntryModal both share multi-select LocationChipsSelector', () => {
+  for (const relPath of [
+    'src/features/shopping/components/AddProductSheet.tsx',
+    'src/features/shopping/components/EditEntryModal.tsx',
+  ]) {
+    const content = fs.readFileSync(path.join(ROOT, relPath), 'utf8');
+    assert.ok(
+      content.includes('<LocationChipsSelector'),
+      `${relPath} must use the shared multi-select LocationChipsSelector component`
+    );
+  }
+});
+

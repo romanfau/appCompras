@@ -1,8 +1,12 @@
 name: Deploy appCompras to GitHub Pages (Disabled)
 
 on:
-  # Deshabilitado porque el repositorio es privado (GitHub Pages requiere repo público o plan Pro).
-  # Para reactivar despliegues automáticos en el futuro, descomenta las siguientes líneas:
+  # Deshabilitado por defecto porque el despliegue principal usa Firebase Hosting y el repo es privado
+  # (GitHub Pages requiere repo público o plan Pro/Team).
+  # Para reactivar despliegues automáticos en el futuro:
+  # 1. En GitHub → Settings → Pages, selecciona Source: "GitHub Actions".
+  # 2. En Firebase Console → Authentication → Settings → Authorized domains, verifica que esté "romanfau.github.io" (nunca "github.io" genérico).
+  # 3. Descomenta las siguientes líneas de `push`:
   # push:
   #   branches:
   #     - main
@@ -36,6 +40,15 @@ jobs:
 
       - name: Install dependencies
         run: npm install --legacy-peer-deps --no-audit --no-fund
+
+      - name: TypeScript typecheck
+        run: npm run lint
+
+      - name: Lint Firestore security rules
+        run: npm run lint:rules
+
+      - name: Run automated tests
+        run: npm test
 
       - name: Build production bundle for GitHub Pages
         env:

@@ -49,6 +49,7 @@ import {
   sanitizeName,
   sanitizeQuantity,
 } from '../utils/normalize';
+import { planEntryLocationsUpdate } from '../utils/entryLocations';
 import { buildCompletePreferenceFields, loadLocalFallbackPreferences } from '../utils/viewPrefs';
 
 export interface AddProductInput {
@@ -69,7 +70,11 @@ interface ShoppingContextValue {
   // Product & Entry actions
   addProductToLists: (input: AddProductInput) => Promise<{ ok: boolean; productId?: string }>;
   checkOffEntry: (entryId: string) => Promise<void>;
-  updateEntryQuantity: (entryId: string, quantity: string) => Promise<void>;
+  updateEntryLocations: (params: {
+    entryId: string;
+    targetListIds: readonly string[];
+    quantity: string;
+  }) => Promise<boolean>;
   toggleFavorite: (productId: string) => Promise<void>;
   renameProduct: (productId: string, newName: string) => Promise<boolean>;
   deleteProductPermanently: (productId: string) => Promise<void>;
@@ -658,25 +663,94 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [entries, products, lists, user, pushToast, undoCheckOff, handleAsyncSyncError]
   );
 
-  const updateEntryQuantity = useCallback(
-    async (entryId: string, rawQuantity: string) => {
-      if (!user || !db) return;
-      const target = entries.find((e) => e.id === entryId);
-      if (!target) return;
-      const quantity = sanitizeQuantity(rawQuantity);
-      if (quantity === target.quantity) return;
+  const updateEntryLocations = useCallback(
+    async (params: {
+      entryId: string;
+      targetListIds: readonly string[];
+      quantity: string;
+    }): Promise<boolean> => {
+      if (!user || !db) return false;
+      const sourceEntry = entries.find((e) => e.id === params.entryId);
+      if (!sourceEntry) return false;
+
+      const productEntries = entries.filter((e) => e.productId === sourceEntry.productId);
+      const plan = planEntryLocationsUpdate({
+        sourceEntry,
+        productEntries,
+        lists,
+        targetListIds: params.targetListIds,
+        rawQuantity: params.quantity,
+      });
+
+      if (!plan.valid) {
+        pushToast({
+          message: 'Selecciona al menos una ubicación real (no puede quedar solo en Todo).',
+          tone: 'warning',
+        });
+        return false;
+      }
+
+      if (!plan.hasWrites) return true;
+
+      const batch = writeBatch(db);
+      for (const del of plan.toDelete) {
+        batch.delete(doc(db, SHOPPING_COLLECTIONS.ENTRIES, del.entryId));
+      }
+      for (const upd of plan.toUpdate) {
+        batch.update(doc(db, SHOPPING_COLLECTIONS.ENTRIES, upd.entryId), {
+          quantity: upd.quantity,
+          updatedAt: serverTimestamp(),
+        });
+      }
+      for (const crt of plan.toCreate) {
+        batch.set(doc(db, SHOPPING_COLLECTIONS.ENTRIES, crt.entryId), {
+          id: crt.entryId,
+          ownerId: user.uid,
+          listId: crt.listId,
+          productId: sourceEntry.productId,
+          quantity: crt.quantity,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
 
       await commitFirestoreWrite(
-        updateDoc(doc(db, SHOPPING_COLLECTIONS.ENTRIES, entryId), {
-          quantity,
-          updatedAt: serverTimestamp(),
-        }),
-        OperationType.UPDATE,
-        `${SHOPPING_COLLECTIONS.ENTRIES}/${entryId}`,
+        batch.commit(),
+        OperationType.WRITE,
+        `${SHOPPING_COLLECTIONS.ENTRIES}/${sourceEntry.id}`,
         handleAsyncSyncError
       );
+
+      const productName = products.find((p) => p.id === sourceEntry.productId)?.name ?? 'Producto';
+      const nameOf = (id: string) => lists.find((l) => l.id === id)?.name ?? id;
+      const addedNames = plan.addedListIds.map(nameOf);
+      const removedNames = plan.removedListIds.map(nameOf);
+
+      if (addedNames.length === 1 && removedNames.length === 1) {
+        pushToast({
+          message: `"${productName}" movido de ${removedNames[0]} a ${addedNames[0]}.`,
+          tone: 'success',
+        });
+      } else if (addedNames.length > 0 && removedNames.length === 0) {
+        pushToast({
+          message: `"${productName}" añadido también a ${addedNames.join(', ')}.`,
+          tone: 'success',
+        });
+      } else if (removedNames.length > 0 && addedNames.length === 0) {
+        pushToast({
+          message: `"${productName}" quitado de ${removedNames.join(', ')}.`,
+          tone: 'neutral',
+        });
+      } else if (addedNames.length > 0 && removedNames.length > 0) {
+        pushToast({
+          message: `"${productName}" actualizado en tus ubicaciones.`,
+          tone: 'success',
+        });
+      }
+
+      return true;
     },
-    [entries, user, handleAsyncSyncError]
+    [entries, lists, products, user, pushToast, handleAsyncSyncError]
   );
 
   const toggleFavorite = useCallback(
@@ -865,7 +939,7 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       entries,
       addProductToLists,
       checkOffEntry,
-      updateEntryQuantity,
+      updateEntryLocations,
       toggleFavorite,
       renameProduct,
       deleteProductPermanently,
@@ -897,7 +971,7 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       entries,
       addProductToLists,
       checkOffEntry,
-      updateEntryQuantity,
+      updateEntryLocations,
       toggleFavorite,
       renameProduct,
       deleteProductPermanently,

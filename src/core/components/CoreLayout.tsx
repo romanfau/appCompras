@@ -226,7 +226,7 @@ export const CoreLayout: React.FC<CoreLayoutProps> = ({
       {/* Main Workspace */}
       <main
         {...mainTouchHandlers}
-        className="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-4 lg:px-6 pt-3 sm:pt-4 pb-24 sm:pb-8 space-y-2.5 sm:space-y-3"
+        className="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-4 lg:px-6 pt-3 sm:pt-4 pb-[calc(6rem+env(safe-area-inset-bottom,0px))] sm:pb-8 space-y-2.5 sm:space-y-3"
       >
         {children}
       </main>

@@ -22,8 +22,10 @@ interface AppIdentityFile {
   };
 }
 
+const ROOT_DIR = import.meta.dirname;
+
 function loadAppIdentity(): AppIdentityFile {
-  const raw = fs.readFileSync(path.resolve(__dirname, 'app.identity.json'), 'utf8');
+  const raw = fs.readFileSync(path.resolve(ROOT_DIR, 'app.identity.json'), 'utf8');
   return JSON.parse(raw) as AppIdentityFile;
 }
 
@@ -43,11 +45,11 @@ function resolveBasePath(): string {
 
 function resolveAppVersion(): string {
   try {
-    const pkgRaw = fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf8');
+    const pkgRaw = fs.readFileSync(path.resolve(ROOT_DIR, 'package.json'), 'utf8');
     const pkg = JSON.parse(pkgRaw) as { version?: string };
-    return pkg.version && pkg.version !== '0.0.0' ? pkg.version : '1.2.5';
+    return pkg.version && pkg.version !== '0.0.0' ? pkg.version : '1.3.0';
   } catch {
-    return '1.2.5';
+    return '1.3.0';
   }
 }
 
@@ -112,7 +114,7 @@ export default defineConfig(({command}) => {
         },
         closeBundle(error?: Error): void {
           if (error) return;
-          const distDir = path.resolve(__dirname, 'dist');
+          const distDir = path.resolve(ROOT_DIR, 'dist');
           if (fs.existsSync(distDir)) {
             fs.writeFileSync(
               path.join(distDir, 'version.json'),
@@ -163,7 +165,7 @@ export default defineConfig(({command}) => {
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           globIgnores: ['**/version.json'],
-          navigateFallbackDenylist: [/^\/version\.json/],
+          navigateFallbackDenylist: [/\/version\.json(\?.*)?$/],
           runtimeCaching: [
             {
               urlPattern: /\/version\.json(\?.*)?$/i,
@@ -214,8 +216,8 @@ export default defineConfig(({command}) => {
           if (error) {
             return;
           }
-          const distDir = path.resolve(__dirname, 'dist');
-          const srcAssets = path.resolve(__dirname, 'src/assets');
+          const distDir = path.resolve(ROOT_DIR, 'dist');
+          const srcAssets = path.resolve(ROOT_DIR, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
@@ -230,9 +232,34 @@ export default defineConfig(({command}) => {
         },
       },
     ],
+    build: {
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              {
+                name: 'vendor-firebase',
+                test: /[\\/]node_modules[\\/](firebase|@firebase)[\\/]/,
+                priority: 20,
+              },
+              {
+                name: 'vendor-react',
+                test: /[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/,
+                priority: 15,
+              },
+              {
+                name: 'vendor-icons',
+                test: /[\\/]node_modules[\\/]lucide-react[\\/]/,
+                priority: 10,
+              },
+            ],
+          },
+        },
+      },
+    },
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(ROOT_DIR, '.'),
       },
     },
     server: {
