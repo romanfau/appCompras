@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { AppCoreProvider, useAppCore } from './core/store/useAppCore';
 import { CoreLayout } from './core/components/CoreLayout';
@@ -17,18 +17,15 @@ import { FavoritesView } from './features/shopping/components/FavoritesView';
 import { SettingsView } from './features/shopping/components/SettingsView';
 import { AddProductSheet } from './features/shopping/components/AddProductSheet';
 import { EditEntryModal } from './features/shopping/components/EditEntryModal';
-import {
-  getSavedSort,
-  loadLastView,
-  saveLastView,
-  saveSort,
-} from './features/shopping/utils/viewPrefs';
+import { loadLastView, saveLastView } from './features/shopping/utils/viewPrefs';
 
 type NavDestination =
   | { tab: 'todo'; listId: null }
   | { tab: 'list'; listId: string }
   | { tab: 'favorites'; listId: null }
   | { tab: 'settings'; listId: null };
+
+const INITIAL_CLOUD_VIEW_WINDOW_MS = 8000;
 
 const ShoppingBrandEmblem: React.FC = () => (
   <svg
@@ -61,14 +58,28 @@ const ShoppingBrandEmblem: React.FC = () => (
 
 const ShoppingWorkspace: React.FC = () => {
   const { user, authReady } = useAppCore();
-  const { isLoadingData, lists, products, entries } = useShoppingStore();
+  const {
+    isLoadingData,
+    lists,
+    products,
+    entries,
+    getSortMode,
+    setSortMode,
+    cloudLastView,
+    isInitialCloudViewReady,
+    saveLastViewPreference,
+  } = useShoppingStore();
 
   const [initialView] = useState(() => loadLastView());
   const [activeTab, setActiveTab] = useState<ViewTab>(initialView.tab);
   const [selectedListId, setSelectedListId] = useState<string | null>(initialView.listId);
   const [swipeAnim, setSwipeAnim] = useState<'from-right' | 'from-left' | null>(null);
 
-  // Unified filter & per-view sort controls in the sticky sub-header
+  const hasUserInteractedRef = useRef<boolean>(false);
+  const hasAppliedInitialCloudViewRef = useRef<boolean>(false);
+  const sessionOpenedAtRef = useRef<number>(Date.now());
+
+  // Unified filter & per-view synced sort controls in the sticky sub-header
   const sortScopeKey =
     activeTab === 'favorites'
       ? 'favorites'
@@ -76,7 +87,7 @@ const ShoppingWorkspace: React.FC = () => {
         ? `list:${selectedListId}`
         : 'todo';
   const [searchFilter, setSearchFilter] = useState('');
-  const [sortMode, setSortMode] = useState<SortMode>(() => getSavedSort(sortScopeKey));
+  const sortMode = getSortMode(sortScopeKey);
 
   // Domain modals & sheets
   const [addSheetOpen, setAddSheetOpen] = useState(false);
@@ -84,11 +95,38 @@ const ShoppingWorkspace: React.FC = () => {
   const [addPrefillProduct, setAddPrefillProduct] = useState<CatalogProduct | null>(null);
   const [editingEntry, setEditingEntry] = useState<EnrichedEntry | null>(null);
 
-  // Restore saved sort for the active view & clear stale search filter when changing view
+  // Clear stale search filter when changing view
   useEffect(() => {
-    setSortMode(getSavedSort(sortScopeKey));
     setSearchFilter('');
   }, [sortScopeKey, activeTab]);
+
+  // Apply synced cloud lastView ONLY once on initial app open (never mid-session)
+  useEffect(() => {
+    if (!user) {
+      hasUserInteractedRef.current = false;
+      hasAppliedInitialCloudViewRef.current = false;
+      sessionOpenedAtRef.current = Date.now();
+      return;
+    }
+    if (hasAppliedInitialCloudViewRef.current || !isInitialCloudViewReady) return;
+    hasAppliedInitialCloudViewRef.current = true;
+
+    if (hasUserInteractedRef.current) return;
+    if (Date.now() - sessionOpenedAtRef.current > INITIAL_CLOUD_VIEW_WINDOW_MS) return;
+    if (!cloudLastView) return;
+
+    if (cloudLastView.tab === 'list') {
+      if (lists.some((l) => l.id === cloudLastView.listId)) {
+        setActiveTab('list');
+        setSelectedListId(cloudLastView.listId);
+        saveLastView(cloudLastView);
+      }
+    } else {
+      setActiveTab(cloudLastView.tab);
+      setSelectedListId(null);
+      saveLastView(cloudLastView);
+    }
+  }, [user, isInitialCloudViewReady, cloudLastView, lists]);
 
   // If the currently viewed location gets deleted (once auth & lists are loaded), fall back cleanly to Todo
   useEffect(() => {
@@ -96,13 +134,13 @@ const ShoppingWorkspace: React.FC = () => {
     if (activeTab === 'list' && selectedListId && !lists.some((l) => l.id === selectedListId)) {
       setSelectedListId(null);
       setActiveTab('todo');
-      saveLastView({ tab: 'todo' });
+      saveLastViewPreference({ tab: 'todo' });
     }
-  }, [authReady, user, isLoadingData, activeTab, selectedListId, lists]);
+  }, [authReady, user, isLoadingData, activeTab, selectedListId, lists, saveLastViewPreference]);
 
   const handleSortChange = (next: SortMode) => {
-    setSortMode(next);
-    saveSort(sortScopeKey, next);
+    hasUserInteractedRef.current = true;
+    setSortMode(sortScopeKey, next);
   };
 
   // Pending counts by location & totals
@@ -155,16 +193,17 @@ const ShoppingWorkspace: React.FC = () => {
 
   const navigateTo = useCallback(
     (dest: NavDestination, anim: 'from-right' | 'from-left' | null = null) => {
+      hasUserInteractedRef.current = true;
       setSwipeAnim(anim);
       setActiveTab(dest.tab);
       setSelectedListId(dest.listId);
       if (dest.tab === 'list') {
-        saveLastView({ tab: 'list', listId: dest.listId });
+        saveLastViewPreference({ tab: 'list', listId: dest.listId });
       } else if (dest.tab === 'todo' || dest.tab === 'favorites') {
-        saveLastView({ tab: dest.tab });
+        saveLastViewPreference({ tab: dest.tab });
       }
     },
-    []
+    [saveLastViewPreference]
   );
 
   const openList = useCallback(
@@ -202,10 +241,23 @@ const ShoppingWorkspace: React.FC = () => {
   });
 
   const handleOpenAdd = (defaultList: string | null, prefillProduct: CatalogProduct | null = null) => {
+    hasUserInteractedRef.current = true;
     setAddDefaultListId(defaultList);
     setAddPrefillProduct(prefillProduct);
     setAddSheetOpen(true);
   };
+
+  const handleSelectEntry = useCallback((entry: EnrichedEntry) => {
+    hasUserInteractedRef.current = true;
+    setEditingEntry(entry);
+  }, []);
+
+  const handleSearchFilterChange = useCallback((next: string) => {
+    if (next) {
+      hasUserInteractedRef.current = true;
+    }
+    setSearchFilter(next);
+  }, []);
 
   const isRestoringList = activeTab === 'list' && !activeList && (!authReady || isLoadingData);
   const currentDefaultListForAdd = activeTab === 'list' && activeList ? activeList.id : null;
@@ -237,7 +289,7 @@ const ShoppingWorkspace: React.FC = () => {
           onOpenTodo={openTodo}
           onOpenList={openList}
           onOpenFavorites={openFavorites}
-          onSearchFilterChange={setSearchFilter}
+          onSearchFilterChange={handleSearchFilterChange}
           onSortChange={handleSortChange}
           onAddClick={() => handleOpenAdd(currentDefaultListForAdd)}
         />
@@ -278,7 +330,7 @@ const ShoppingWorkspace: React.FC = () => {
             searchFilter={searchFilter}
             sortMode={sortMode}
             onOpenAdd={(listId, prod) => handleOpenAdd(listId, prod ?? null)}
-            onSelectEntry={setEditingEntry}
+            onSelectEntry={handleSelectEntry}
             onNavigateToList={openList}
           />
         )}
@@ -289,7 +341,7 @@ const ShoppingWorkspace: React.FC = () => {
             searchFilter={searchFilter}
             sortMode={sortMode}
             onOpenAdd={(listId, prod) => handleOpenAdd(listId, prod ?? null)}
-            onSelectEntry={setEditingEntry}
+            onSelectEntry={handleSelectEntry}
             onNavigateToList={openList}
           />
         )}

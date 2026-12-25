@@ -306,4 +306,59 @@ test('public/icon.svg recolors cleanly for any accent preset and adds explicit d
   assert.ok(!tintedBlue.toLowerCase().includes('#15803d'), 'Tinted SVG must replace all base brand hex occurrences');
 });
 
+test('synced UserSettings preference fields stay optional for prod/dev backward compatibility and match ACCENT_PRESET_LIST', () => {
+  const blueprint = readJson<{
+    entities: {
+      UserSettings: {
+        required: string[];
+        properties: Record<string, { enum?: string[] }>;
+      };
+    };
+  }>('firebase-blueprint.json');
+  const userSettings = blueprint.entities.UserSettings;
+  const optionalSyncedFields = ['accentPreset', 'sortPrefs', 'lastAddListIds', 'lastView'];
 
+  for (const field of optionalSyncedFields) {
+    assert.ok(
+      field in userSettings.properties,
+      `UserSettings in firebase-blueprint.json must declare optional field "${field}"`
+    );
+    assert.ok(
+      !userSettings.required.includes(field),
+      `UserSettings field "${field}" must remain optional for backward compatibility with existing prod/dev documents`
+    );
+  }
+
+  assert.deepEqual(
+    userSettings.properties.accentPreset.enum,
+    ACCENT_PRESET_LIST.map((p) => p.id),
+    'UserSettings.accentPreset enum in firebase-blueprint.json must match ACCENT_PRESET_LIST'
+  );
+
+  const rulesText = fs.readFileSync(path.join(ROOT, 'firestore.rules'), 'utf8');
+  const accentFnMatch = rulesText.match(/function\s+isValidAccentPreset\([\s\S]*?\n\s*\}/);
+  assert.ok(accentFnMatch, 'firestore.rules must define isValidAccentPreset()');
+  for (const preset of ACCENT_PRESET_LIST) {
+    assert.ok(
+      accentFnMatch[0].includes(`'${preset.id}'`),
+      `firestore.rules isValidAccentPreset() must allow preset "${preset.id}"`
+    );
+  }
+});
+
+test('AddProductSheet saves lastAddListIds only on Añadir actions, never on location chip toggles', () => {
+  const sheetText = fs.readFileSync(
+    path.join(ROOT, 'src/features/shopping/components/AddProductSheet.tsx'),
+    'utf8'
+  );
+  const toggleFnMatch = sheetText.match(/const\s+toggleLocationChip\s*=[\s\S]*?\n\s*\};/);
+  assert.ok(toggleFnMatch, 'AddProductSheet must define toggleLocationChip');
+  assert.ok(
+    !toggleFnMatch[0].includes('saveLastAddListIds') && !toggleFnMatch[0].includes('saveAddListIds'),
+    'toggleLocationChip must not persist lastAddListIds; persistence must happen only when pressing Añadir'
+  );
+  assert.ok(
+    sheetText.includes('saveLastAddListIds(selectedListIds)'),
+    'AddProductSheet must persist lastAddListIds when submitting or quick-adding'
+  );
+});

@@ -41,8 +41,19 @@ export interface ListEntry {
   updatedAt: number;
 }
 
+export type PersistedView =
+  | { tab: 'todo' }
+  | { tab: 'favorites' }
+  | { tab: 'list'; listId: string };
+
+export type SortPrefsMap = Record<string, SortMode | HistorySortMode>;
+
 export interface UserSettings {
   seededDefaults: boolean;
+  accentPreset?: AccentPresetId;
+  sortPrefs?: SortPrefsMap;
+  lastAddListIds?: string[];
+  lastView?: PersistedView;
 }
 
 export interface EnrichedEntry {
@@ -100,12 +111,14 @@ export const DEFAULT_LOCATIONS: Array<{ slug: string; name: string; color: strin
   { slug: 'sejas', name: 'Sejas', color: '#2563eb', order: 1 },
 ];
 
-// Blueprint validation constants synced verbatim with firebase-blueprint.json
+// Blueprint validation constants synced verbatim with firebase-blueprint.json & firestore.rules
 export const FIELD_LIMITS = {
   LIST_NAME_MAX: 60,
   PRODUCT_NAME_MAX: 100,
   QUANTITY_MAX: 40,
   ID_MAX: 128,
+  SETTINGS_MAP_MAX: 50,
+  SETTINGS_LIST_MAX: 50,
   HEX_COLOR_REGEX: /^#[0-9a-fA-F]{6}$/,
   SAFE_ID_REGEX: /^[a-zA-Z0-9_-]+$/,
 } as const;

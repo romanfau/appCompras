@@ -1,19 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Plus, Search, ShoppingCart, Star, X } from 'lucide-react';
 import { useEscapeKey } from '../../../core/hooks/useEscapeKey';
-import { FIELD_LIMITS, type CatalogProduct, type HistorySortMode } from '../types/shopping';
+import { FIELD_LIMITS, type CatalogProduct } from '../types/shopping';
 import { useShoppingStore } from '../store/useShoppingStore';
 import {
   compareAlphaEs,
   normalizeProductName,
   sanitizeQuantity,
 } from '../utils/normalize';
-import {
-  getSavedAddListIds,
-  getSavedHistorySort,
-  saveAddListIds,
-  saveHistorySort,
-} from '../utils/viewPrefs';
 import { HistoryQuickPickList } from './HistoryQuickPickList';
 import { QuantityStepper } from './QuantityStepper';
 
@@ -30,13 +24,22 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
   initialProduct = null,
   onClose,
 }) => {
-  const { lists, products, entries, addProductToLists, toggleFavorite } = useShoppingStore();
+  const {
+    lists,
+    products,
+    entries,
+    addProductToLists,
+    toggleFavorite,
+    historySortMode,
+    setHistorySortMode,
+    lastAddListIds,
+    saveLastAddListIds,
+  } = useShoppingStore();
 
   const [queryText, setQueryText] = useState('');
   const [quantity, setQuantity] = useState('1');
   const [isFavorite, setIsFavorite] = useState(false);
   const [selectedListIds, setSelectedListIds] = useState<string[]>([]);
-  const [historySort, setHistorySort] = useState<HistorySortMode>(() => getSavedHistorySort());
   const [submitting, setSubmitting] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const qtyInputRef = useRef<HTMLInputElement>(null);
@@ -58,12 +61,11 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
         syncedMatchIdRef.current = null;
       }
       setQuantity('1');
-      setHistorySort(getSavedHistorySort());
 
       if (defaultListId && lists.some((l) => l.id === defaultListId)) {
         setSelectedListIds([defaultListId]);
       } else {
-        const savedIds = getSavedAddListIds().filter((id) => lists.some((l) => l.id === id));
+        const savedIds = lastAddListIds.filter((id) => lists.some((l) => l.id === id));
         if (savedIds.length > 0) {
           setSelectedListIds(savedIds);
         } else if (lists.length > 0) {
@@ -95,7 +97,7 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
     if (!open) {
       wasOpenRef.current = false;
     }
-  }, [open, defaultListId, initialProduct, lists]);
+  }, [open, defaultListId, initialProduct, lists, lastAddListIds]);
 
   // Keep selected destinations valid if lists change while sheet is open
   useEffect(() => {
@@ -106,11 +108,11 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
       if (defaultListId && lists.some((l) => l.id === defaultListId)) {
         return [defaultListId];
       }
-      const savedIds = getSavedAddListIds().filter((id) => lists.some((l) => l.id === id));
+      const savedIds = lastAddListIds.filter((id) => lists.some((l) => l.id === id));
       if (savedIds.length > 0) return savedIds;
       return lists.length > 0 ? [lists[0].id] : [];
     });
-  }, [open, lists, defaultListId]);
+  }, [open, lists, defaultListId, lastAddListIds]);
 
   const normalizedQuery = normalizeProductName(queryText);
 
@@ -137,18 +139,18 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
       : products;
 
     return [...base].sort((a, b) => {
-      if (historySort === 'lastCheckedAt') {
+      if (historySortMode === 'lastCheckedAt') {
         const aTime = a.lastCheckedAt ?? -1;
         const bTime = b.lastCheckedAt ?? -1;
         if (bTime !== aTime) return bTime - aTime;
         return b.updatedAt - a.updatedAt;
       }
-      if (historySort === 'alpha') {
+      if (historySortMode === 'alpha') {
         return compareAlphaEs(a.name, b.name);
       }
       return b.updatedAt - a.updatedAt;
     });
-  }, [products, normalizedQuery, historySort]);
+  }, [products, normalizedQuery, historySortMode]);
 
   // Lookup which products are already pending in ALL selected lists
   const entryMapByProduct = useMemo(() => {
@@ -166,14 +168,11 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
 
   if (!open) return null;
 
+  // Toggle destination chip locally; persist globally ONLY when pressing Añadir
   const toggleLocationChip = (listId: string) => {
-    setSelectedListIds((prev) => {
-      const next = prev.includes(listId) ? prev.filter((id) => id !== listId) : [...prev, listId];
-      if (next.length > 0) {
-        saveAddListIds(next);
-      }
-      return next;
-    });
+    setSelectedListIds((prev) =>
+      prev.includes(listId) ? prev.filter((id) => id !== listId) : [...prev, listId]
+    );
   };
 
   const handleSubmitForm = async (e: React.FormEvent) => {
@@ -181,7 +180,7 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
     if (!queryText.trim() || selectedListIds.length === 0) return;
     setSubmitting(true);
     try {
-      saveAddListIds(selectedListIds);
+      saveLastAddListIds(selectedListIds);
       const res = await addProductToLists({
         name: queryText,
         existingProductId: exactCatalogMatch?.id,
@@ -206,7 +205,7 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
 
   const handleQuickAddHistoryItem = async (product: CatalogProduct) => {
     if (selectedListIds.length === 0) return;
-    saveAddListIds(selectedListIds);
+    saveLastAddListIds(selectedListIds);
     await addProductToLists({
       name: product.name,
       existingProductId: product.id,
@@ -407,10 +406,9 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
           lists={lists}
           entryMapByProduct={entryMapByProduct}
           selectedListIds={selectedListIds}
-          historySort={historySort}
+          historySort={historySortMode}
           onHistorySortChange={(next) => {
-            setHistorySort(next);
-            saveHistorySort(next);
+            setHistorySortMode(next);
           }}
           onSelectProductName={(prod) => {
             setQueryText(prod.name);

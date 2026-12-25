@@ -56,7 +56,12 @@ export interface GenericProdToDevSyncOptions<TContext> {
   /** Creates mutable context shared across write stages (e.g. ID remap tables). */
   createContext: () => TContext;
   /** Optional post-copy hook (e.g. updating per-user settings document). */
-  afterSync?: (params: { uid: string; targetDb: Firestore; context: TContext }) => Promise<void>;
+  afterSync?: (params: {
+    uid: string;
+    targetDb: Firestore;
+    source: ProdSyncSourceDb;
+    context: TContext;
+  }) => Promise<void>;
   /** Formats the user-facing success summary message. */
   formatSummary: (params: {
     counts: Record<string, number>;
@@ -199,7 +204,7 @@ export async function runProdToDevSync<TContext>(
 
     // 5. Optional post-sync hook (e.g. clean up per-user settings document)
     if (afterSync) {
-      await afterSync({ uid, targetDb, context });
+      await afterSync({ uid, targetDb, source, context });
     }
 
     return {

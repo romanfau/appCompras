@@ -5,11 +5,9 @@ import {
   FIELD_LIMITS,
   type CatalogProduct,
   type ShoppingList,
-  type SortMode,
 } from '../../types/shopping';
 import { useShoppingStore } from '../../store/useShoppingStore';
 import { compareAlphaEs, formatShortDateEs, normalizeProductName } from '../../utils/normalize';
-import { getSavedSort, saveSort } from '../../utils/viewPrefs';
 import { PendingLocationsText } from '../PendingLocationsText';
 import { SortControl } from '../SortControl';
 
@@ -21,10 +19,12 @@ export const CatalogManagerSection: React.FC = () => {
     renameProduct,
     toggleFavorite,
     deleteProductPermanently,
+    getSortMode,
+    setSortMode,
   } = useShoppingStore();
 
   const [catalogSearch, setCatalogSearch] = useState('');
-  const [catalogSort, setCatalogSort] = useState<SortMode>(() => getSavedSort('catalog'));
+  const catalogSort = getSortMode('catalog');
   const [editingProdId, setEditingProdId] = useState<string | null>(null);
   const [editProdName, setEditProdName] = useState('');
   const [deletingProd, setDeletingProd] = useState<CatalogProduct | null>(null);
@@ -107,8 +107,7 @@ export const CatalogManagerSection: React.FC = () => {
           <SortControl
             value={catalogSort}
             onChange={(next) => {
-              setCatalogSort(next);
-              saveSort('catalog', next);
+              setSortMode('catalog', next);
             }}
           />
         </div>

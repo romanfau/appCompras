@@ -156,7 +156,7 @@
     },
     "UserSettings": {
       "title": "UserSettings",
-      "description": "User preferences for appCompras including seed tracking.",
+      "description": "User preferences for appCompras including seed tracking and cross-device synced UI settings.",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -169,6 +169,23 @@
         "seededDefaults": {
           "type": "boolean",
           "description": "Whether default locations (SanAgus, Sejas) have been seeded for this user."
+        },
+        "accentPreset": {
+          "type": "string",
+          "enum": ["emerald", "blue", "amber", "violet", "teal", "rose", "indigo", "black"],
+          "description": "Optional synced accent theme preset ID applied across devices."
+        },
+        "sortPrefs": {
+          "type": "object",
+          "description": "Optional map of view scope key (todo, favorites, catalog, history, list:<id>) to sort mode. Max 50 entries."
+        },
+        "lastAddListIds": {
+          "type": "array",
+          "description": "Optional list of last selected location IDs saved when pressing Añadir (max 50 valid IDs)."
+        },
+        "lastView": {
+          "type": "object",
+          "description": "Optional last visited view ({ tab: 'todo' | 'favorites' } or { tab: 'list', listId }), read only once on app open."
         },
         "createdAt": {
           "type": "string",

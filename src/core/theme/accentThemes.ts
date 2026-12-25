@@ -235,7 +235,10 @@ export function findAccentPresetByHex(hex: string): AccentPresetId | null {
 const ACCENT_STORAGE_KEY = `${APP_CONFIG.storagePrefix}accent_preset_v1`;
 
 type ThemeListener = () => void;
+type AccentPersistenceHandler = (preset: AccentPresetId) => void;
+
 const listeners = new Set<ThemeListener>();
+let persistenceHandler: AccentPersistenceHandler | null = null;
 
 function emitChange(): void {
   listeners.forEach((fn) => fn());
@@ -245,7 +248,7 @@ export function isValidAccentPreset(value: unknown): value is AccentPresetId {
   return typeof value === 'string' && value in ACCENT_THEMES;
 }
 
-function normalizeStoredAccentPreset(value: unknown): AccentPresetId | null {
+export function normalizeAccentPreset(value: unknown): AccentPresetId | null {
   if (isValidAccentPreset(value)) return value;
   // Smooth upgrade path for devices that previously selected removed 'slate'
   if (value === 'slate') return 'black';
@@ -254,13 +257,13 @@ function normalizeStoredAccentPreset(value: unknown): AccentPresetId | null {
 
 export function getDefaultAccentPreset(): AccentPresetId {
   const configured = APP_CONFIG.theme.accentPreset;
-  return normalizeStoredAccentPreset(configured) ?? 'emerald';
+  return normalizeAccentPreset(configured) ?? 'emerald';
 }
 
 export function getStoredAccentPreset(): AccentPresetId {
   try {
     if (typeof localStorage !== 'undefined') {
-      const saved = normalizeStoredAccentPreset(localStorage.getItem(ACCENT_STORAGE_KEY));
+      const saved = normalizeAccentPreset(localStorage.getItem(ACCENT_STORAGE_KEY));
       if (saved) {
         return saved;
       }
@@ -269,6 +272,20 @@ export function getStoredAccentPreset(): AccentPresetId {
     // Ignore private-mode storage errors
   }
   return getDefaultAccentPreset();
+}
+
+function writeLocalAccentPreset(safePreset: AccentPresetId): void {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      if (safePreset === getDefaultAccentPreset()) {
+        localStorage.removeItem(ACCENT_STORAGE_KEY);
+      } else {
+        localStorage.setItem(ACCENT_STORAGE_KEY, safePreset);
+      }
+    }
+  } catch {
+    // Ignore storage quota errors
+  }
 }
 
 export function applyAccentPreset(preset: AccentPresetId): void {
@@ -288,21 +305,48 @@ export function initAccentTheme(): AccentPresetId {
   return preset;
 }
 
-export function setAccentPreset(preset: AccentPresetId): void {
-  const safePreset = isValidAccentPreset(preset) ? preset : getDefaultAccentPreset();
-  try {
-    if (typeof localStorage !== 'undefined') {
-      if (safePreset === getDefaultAccentPreset()) {
-        localStorage.removeItem(ACCENT_STORAGE_KEY);
-      } else {
-        localStorage.setItem(ACCENT_STORAGE_KEY, safePreset);
-      }
+/**
+ * Registers an optional cloud persistence callback invoked only when the user
+ * explicitly changes or resets the accent preset (never on remote cloud sync).
+ */
+export function registerAccentPersistenceHandler(
+  handler: AccentPersistenceHandler | null
+): () => void {
+  persistenceHandler = handler;
+  return () => {
+    if (persistenceHandler === handler) {
+      persistenceHandler = null;
     }
-  } catch {
-    // Ignore storage quota errors
+  };
+}
+
+/**
+ * Applies a remote cloud-synced accent preset to the local cache and DOM
+ * without triggering the cloud persistence handler (preventing write loops).
+ */
+export function syncAccentPresetFromCloud(value: unknown): AccentPresetId | null {
+  const safePreset = normalizeAccentPreset(value);
+  if (!safePreset) return null;
+
+  const currentStored = getStoredAccentPreset();
+  const currentDom =
+    typeof document !== 'undefined' ? document.documentElement.dataset.accent : undefined;
+  if (currentStored === safePreset && currentDom === safePreset) {
+    return safePreset;
   }
+
+  writeLocalAccentPreset(safePreset);
   applyAccentPreset(safePreset);
   emitChange();
+  return safePreset;
+}
+
+export function setAccentPreset(preset: AccentPresetId): void {
+  const safePreset = isValidAccentPreset(preset) ? preset : getDefaultAccentPreset();
+  writeLocalAccentPreset(safePreset);
+  applyAccentPreset(safePreset);
+  emitChange();
+  persistenceHandler?.(safePreset);
 }
 
 export function resetAccentPreset(): AccentPresetId {

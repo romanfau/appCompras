@@ -1,106 +1,257 @@
 import { APP_CONFIG } from '../../../core/config/appConfig';
-import type { HistorySortMode, SortMode, ViewTab } from '../types/shopping';
+import {
+  FIELD_LIMITS,
+  type HistorySortMode,
+  type PersistedView,
+  type SortMode,
+  type SortPrefsMap,
+  type ViewTab,
+} from '../types/shopping';
+
+export type { PersistedView, SortPrefsMap };
 
 const LAST_VIEW_STORAGE_KEY = `${APP_CONFIG.storagePrefix}last_view_v1`;
 const SORT_PREFS_STORAGE_KEY = `${APP_CONFIG.storagePrefix}sort_prefs_v1`;
 const LAST_ADD_LISTS_STORAGE_KEY = `${APP_CONFIG.storagePrefix}last_add_lists_v1`;
 
-export type PersistedView =
-  | { tab: 'todo' }
-  | { tab: 'favorites' }
-  | { tab: 'list'; listId: string };
+const FIXED_SORT_SCOPES = new Set(['todo', 'favorites', 'catalog']);
 
-type SortPrefsMap = Record<string, string>;
+function isValidSafeId(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length >= 1 &&
+    value.length <= FIELD_LIMITS.ID_MAX &&
+    FIELD_LIMITS.SAFE_ID_REGEX.test(value)
+  );
+}
 
-export function loadLastView(): { tab: ViewTab; listId: string | null } {
-  try {
-    const raw = localStorage.getItem(LAST_VIEW_STORAGE_KEY);
-    if (!raw) return { tab: 'todo', listId: null };
-    const parsed = JSON.parse(raw) as Partial<PersistedView>;
-    if (parsed.tab === 'list' && typeof parsed.listId === 'string' && parsed.listId.trim()) {
-      return { tab: 'list', listId: parsed.listId };
+/**
+ * Validates and normalizes a `lastView` payload from either localStorage or Firestore.
+ */
+export function sanitizeLastView(value: unknown): PersistedView | null {
+  if (!value || typeof value !== 'object') return null;
+  const candidate = value as Partial<PersistedView> & { listId?: unknown };
+  if (candidate.tab === 'list' && isValidSafeId(candidate.listId)) {
+    return { tab: 'list', listId: candidate.listId };
+  }
+  if (candidate.tab === 'favorites') {
+    return { tab: 'favorites' };
+  }
+  if (candidate.tab === 'todo') {
+    return { tab: 'todo' };
+  }
+  return null;
+}
+
+/**
+ * Validates, deduplicates, optionally prunes deleted locations, and caps
+ * `sortPrefs` strictly within Firestore rule boundaries (`<= 50` entries).
+ */
+export function sanitizeSortPrefs(
+  value: unknown,
+  validListIds?: ReadonlySet<string>
+): SortPrefsMap {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const result: SortPrefsMap = {};
+  let count = 0;
+
+  for (const [key, rawMode] of Object.entries(value as Record<string, unknown>)) {
+    if (count >= FIELD_LIMITS.SETTINGS_MAP_MAX) break;
+    if (key === 'history') {
+      if (rawMode === 'lastCheckedAt' || rawMode === 'updatedAt' || rawMode === 'alpha') {
+        result[key] = rawMode;
+        count += 1;
+      }
+      continue;
     }
-    if (parsed.tab === 'favorites') {
-      return { tab: 'favorites', listId: null };
+    if (FIXED_SORT_SCOPES.has(key)) {
+      if (rawMode === 'updatedAt' || rawMode === 'alpha') {
+        result[key] = rawMode;
+        count += 1;
+      }
+      continue;
     }
-    return { tab: 'todo', listId: null };
-  } catch {
-    return { tab: 'todo', listId: null };
+    if (key.startsWith('list:')) {
+      const listId = key.slice(5);
+      if (
+        isValidSafeId(listId) &&
+        (!validListIds || validListIds.has(listId)) &&
+        (rawMode === 'updatedAt' || rawMode === 'alpha')
+      ) {
+        result[key] = rawMode;
+        count += 1;
+      }
+    }
   }
+
+  return result;
 }
 
-export function saveLastView(view: PersistedView): void {
-  try {
-    localStorage.setItem(LAST_VIEW_STORAGE_KEY, JSON.stringify(view));
-  } catch {
-    // Ignore storage quota or private-mode errors
+/**
+ * Validates, deduplicates, optionally filters by active lists, and caps
+ * `lastAddListIds` strictly within Firestore rule boundaries (`<= 50` IDs).
+ */
+export function sanitizeLastAddListIds(
+  value: unknown,
+  validListIds?: ReadonlySet<string>
+): string[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  const clean: string[] = [];
+  for (const item of value) {
+    if (clean.length >= FIELD_LIMITS.SETTINGS_LIST_MAX) break;
+    if (!isValidSafeId(item)) continue;
+    if (validListIds && !validListIds.has(item)) continue;
+    if (seen.has(item)) continue;
+    seen.add(item);
+    clean.push(item);
   }
+  return clean;
 }
 
-function readSortPrefsMap(): SortPrefsMap {
-  try {
-    const raw = localStorage.getItem(SORT_PREFS_STORAGE_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? (parsed as SortPrefsMap) : {};
-  } catch {
-    return {};
+export function arePersistedViewsEqual(
+  a: PersistedView | null | undefined,
+  b: PersistedView | null | undefined
+): boolean {
+  if (!a && !b) return true;
+  if (!a || !b) return false;
+  if (a.tab !== b.tab) return false;
+  if (a.tab === 'list' && b.tab === 'list') {
+    return a.listId === b.listId;
   }
+  return true;
 }
 
-function writeSortPrefsMap(next: SortPrefsMap): void {
-  try {
-    localStorage.setItem(SORT_PREFS_STORAGE_KEY, JSON.stringify(next));
-  } catch {
-    // Ignore storage quota or private-mode errors
-  }
+export function areSortPrefsEqual(
+  a: SortPrefsMap | undefined,
+  b: SortPrefsMap | undefined
+): boolean {
+  const keysA = Object.keys(a ?? {});
+  const keysB = Object.keys(b ?? {});
+  if (keysA.length !== keysB.length) return false;
+  return keysA.every((k) => (a ?? {})[k] === (b ?? {})[k]);
 }
 
-export function getSavedSort(scopeKey: string, fallback: SortMode = 'updatedAt'): SortMode {
-  const value = readSortPrefsMap()[scopeKey];
+export function areStringArraysEqual(
+  a: readonly string[] | undefined,
+  b: readonly string[] | undefined
+): boolean {
+  const listA = a ?? [];
+  const listB = b ?? [];
+  if (listA.length !== listB.length) return false;
+  return listA.every((val, idx) => val === listB[idx]);
+}
+
+export function resolveSortMode(
+  map: SortPrefsMap,
+  scopeKey: string,
+  fallback: SortMode = 'updatedAt'
+): SortMode {
+  const value = map[scopeKey];
   if (value === 'alpha' || value === 'updatedAt') {
     return value;
   }
   return fallback;
 }
 
-export function saveSort(scopeKey: string, mode: SortMode): void {
-  const current = readSortPrefsMap();
-  current[scopeKey] = mode;
-  writeSortPrefsMap(current);
-}
-
-export function getSavedHistorySort(): HistorySortMode {
-  const value = readSortPrefsMap()['history'];
+export function resolveHistorySortMode(map: SortPrefsMap): HistorySortMode {
+  const value = map['history'];
   if (value === 'lastCheckedAt' || value === 'updatedAt' || value === 'alpha') {
     return value;
   }
   return 'lastCheckedAt';
 }
 
+// =========================================================================
+// Synchronous localStorage mirror cache (instant boot & offline fallback)
+// =========================================================================
+export function loadLastView(): { tab: ViewTab; listId: string | null } {
+  try {
+    if (typeof localStorage === 'undefined') return { tab: 'todo', listId: null };
+    const raw = localStorage.getItem(LAST_VIEW_STORAGE_KEY);
+    if (!raw) return { tab: 'todo', listId: null };
+    const parsed = sanitizeLastView(JSON.parse(raw));
+    if (!parsed) return { tab: 'todo', listId: null };
+    return parsed.tab === 'list'
+      ? { tab: 'list', listId: parsed.listId }
+      : { tab: parsed.tab, listId: null };
+  } catch {
+    return { tab: 'todo', listId: null };
+  }
+}
+
+export function saveLastView(view: PersistedView): void {
+  const safe = sanitizeLastView(view);
+  if (!safe) return;
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(LAST_VIEW_STORAGE_KEY, JSON.stringify(safe));
+    }
+  } catch {
+    // Ignore storage quota or private-mode errors
+  }
+}
+
+export function loadSortPrefsMap(): SortPrefsMap {
+  try {
+    if (typeof localStorage === 'undefined') return {};
+    const raw = localStorage.getItem(SORT_PREFS_STORAGE_KEY);
+    if (!raw) return {};
+    return sanitizeSortPrefs(JSON.parse(raw));
+  } catch {
+    return {};
+  }
+}
+
+export function saveSortPrefsMap(next: SortPrefsMap): void {
+  const safe = sanitizeSortPrefs(next);
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(SORT_PREFS_STORAGE_KEY, JSON.stringify(safe));
+    }
+  } catch {
+    // Ignore storage quota or private-mode errors
+  }
+}
+
+export function getSavedSort(scopeKey: string, fallback: SortMode = 'updatedAt'): SortMode {
+  return resolveSortMode(loadSortPrefsMap(), scopeKey, fallback);
+}
+
+export function saveSort(scopeKey: string, mode: SortMode): void {
+  const current = loadSortPrefsMap();
+  current[scopeKey] = mode;
+  saveSortPrefsMap(current);
+}
+
+export function getSavedHistorySort(): HistorySortMode {
+  return resolveHistorySortMode(loadSortPrefsMap());
+}
+
 export function saveHistorySort(mode: HistorySortMode): void {
-  const current = readSortPrefsMap();
+  const current = loadSortPrefsMap();
   current['history'] = mode;
-  writeSortPrefsMap(current);
+  saveSortPrefsMap(current);
 }
 
 export function getSavedAddListIds(): string[] {
   try {
+    if (typeof localStorage === 'undefined') return [];
     const raw = localStorage.getItem(LAST_ADD_LISTS_STORAGE_KEY);
     if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter((id): id is string => typeof id === 'string' && id.trim().length > 0);
+    return sanitizeLastAddListIds(JSON.parse(raw));
   } catch {
     return [];
   }
 }
 
 export function saveAddListIds(listIds: readonly string[]): void {
+  const clean = sanitizeLastAddListIds(listIds);
+  if (clean.length === 0) return;
   try {
-    const clean = listIds.filter((id) => typeof id === 'string' && id.trim().length > 0);
-    if (clean.length === 0) return;
-    localStorage.setItem(LAST_ADD_LISTS_STORAGE_KEY, JSON.stringify(clean));
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(LAST_ADD_LISTS_STORAGE_KEY, JSON.stringify(clean));
+    }
   } catch {
     // Ignore storage quota or private-mode errors
   }

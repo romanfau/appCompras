@@ -27,9 +27,9 @@ export const AppearanceAndInstallSubcard: React.FC = () => {
             <span className="font-normal text-slate-500">· {activeAccentTheme.label}</span>
           </div>
           <p className="text-[11px] text-slate-500 leading-relaxed">
-            Personaliza el color, el icono interno y la pestaña del navegador en este dispositivo.
-            Para intentar reflejar el nuevo color en el acceso directo del móvil o escritorio,
-            desinstala y vuelve a instalar la PWA (sujeto al soporte de cada navegador).
+            Personaliza el color, el icono interno y la pestaña del navegador (sincronizado con tu
+            cuenta). Para intentar reflejar el nuevo color en el acceso directo del móvil o
+            escritorio, desinstala y vuelve a instalar la PWA (sujeto al soporte de cada navegador).
           </p>
         </div>
 

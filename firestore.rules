@@ -92,13 +92,67 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidAccentPreset(preset) {
+      return preset is string
+        && preset in ['emerald', 'blue', 'amber', 'violet', 'teal', 'rose', 'indigo', 'black'];
+    }
+
+    function isValidSortPrefs(prefs) {
+      return prefs is map
+        && prefs.size() <= 50
+        && (!('todo' in prefs) || prefs.todo in ['updatedAt', 'alpha'])
+        && (!('favorites' in prefs) || prefs.favorites in ['updatedAt', 'alpha'])
+        && (!('catalog' in prefs) || prefs.catalog in ['updatedAt', 'alpha'])
+        && (!('history' in prefs) || prefs.history in ['lastCheckedAt', 'updatedAt', 'alpha']);
+    }
+
+    function isValidLastAddListIds(ids) {
+      return ids is list
+        && ids.size() <= 50
+        && (
+          ids.size() == 0 || (
+            isValidId(ids[0])
+            && (ids.size() < 2 || isValidId(ids[1]))
+            && (ids.size() < 3 || isValidId(ids[2]))
+          )
+        );
+    }
+
+    function isValidLastView(view) {
+      return view is map && (
+        (
+          view.keys().hasAll(['tab'])
+          && view.keys().hasOnly(['tab'])
+          && view.tab in ['todo', 'favorites']
+        ) || (
+          view.keys().hasAll(['tab', 'listId'])
+          && view.keys().hasOnly(['tab', 'listId'])
+          && view.tab == 'list'
+          && isValidId(view.listId)
+        )
+      );
+    }
+
     function isValidSettings(data, userId) {
       return data.keys().hasAll(['ownerId', 'seededDefaults', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['ownerId', 'seededDefaults', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId',
+          'seededDefaults',
+          'accentPreset',
+          'sortPrefs',
+          'lastAddListIds',
+          'lastView',
+          'createdAt',
+          'updatedAt'
+        ])
         && isValidId(data.ownerId)
         && data.ownerId == userId
         && data.ownerId == request.auth.uid
         && data.seededDefaults is bool
+        && (!('accentPreset' in data) || isValidAccentPreset(data.accentPreset))
+        && (!('sortPrefs' in data) || isValidSortPrefs(data.sortPrefs))
+        && (!('lastAddListIds' in data) || isValidLastAddListIds(data.lastAddListIds))
+        && (!('lastView' in data) || isValidLastView(data.lastView))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -240,10 +294,27 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
+          // Action: Mark defaults seeded
           incoming().diff(existing()).affectedKeys().hasOnly(['seededDefaults', 'updatedAt']) ||
-          // One-time cleanup of legacy defaultSort field via deleteField() (incoming() validated without defaultSort)
-          incoming().diff(existing()).affectedKeys().hasOnly(['seededDefaults', 'defaultSort', 'updatedAt']) ||
-          incoming().diff(existing()).affectedKeys().hasOnly(['defaultSort', 'updatedAt'])
+          // Action: Update accent preset
+          incoming().diff(existing()).affectedKeys().hasOnly(['accentPreset', 'updatedAt']) ||
+          // Action: Update per-view sort preferences
+          incoming().diff(existing()).affectedKeys().hasOnly(['sortPrefs', 'updatedAt']) ||
+          // Action: Update last selected add locations
+          incoming().diff(existing()).affectedKeys().hasOnly(['lastAddListIds', 'updatedAt']) ||
+          // Action: Update last visited workspace view
+          incoming().diff(existing()).affectedKeys().hasOnly(['lastView', 'updatedAt']) ||
+          // Action: Sync multiple preferences and/or clean up legacy defaultSort via deleteField()
+          // (incoming() is strictly validated without defaultSort by isValidSettings)
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'seededDefaults',
+            'accentPreset',
+            'sortPrefs',
+            'lastAddListIds',
+            'lastView',
+            'defaultSort',
+            'updatedAt'
+          ])
         );
 
       allow delete: if isVerified()

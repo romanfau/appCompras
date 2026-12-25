@@ -17,9 +17,15 @@ import {
 } from '../../../core/firebase/config';
 import { toMillis, toNullableMillis } from '../../../core/firebase/firestoreHelpers';
 import type { SyncMetaReport } from '../../../core/store/useAppCore';
+import { normalizeAccentPreset } from '../../../core/theme/accentThemes';
 import { SHOPPING_COLLECTIONS } from '../config/collections';
 import type { CatalogProduct, ListEntry, ShoppingList, UserSettings } from '../types/shopping';
 import { normalizeProductName, sanitizeHexColor, sanitizeQuantity } from '../utils/normalize';
+import {
+  sanitizeLastAddListIds,
+  sanitizeLastView,
+  sanitizeSortPrefs,
+} from '../utils/viewPrefs';
 
 interface CollectionSyncFlags {
   lists: boolean;
@@ -65,6 +71,8 @@ export function useShoppingSubscriptions({
   const [cloudSettings, setCloudSettings] = useState<UserSettings>({
     seededDefaults: false,
   });
+  const [cloudSettingsExists, setCloudSettingsExists] = useState<boolean>(false);
+  const [hasLegacyDefaultSort, setHasLegacyDefaultSort] = useState<boolean>(false);
   const [cloudLoadedFlags, setCloudLoadedFlags] = useState<CollectionSyncFlags>(EMPTY_FLAGS);
   const [serverSyncedFlags, setServerSyncedFlags] = useState<CollectionSyncFlags>(EMPTY_FLAGS);
 
@@ -75,6 +83,8 @@ export function useShoppingSubscriptions({
       setCloudProducts([]);
       setCloudEntries([]);
       setCloudSettings({ seededDefaults: false });
+      setCloudSettingsExists(false);
+      setHasLegacyDefaultSort(false);
       setCloudLoadedFlags(EMPTY_FLAGS);
       setServerSyncedFlags(EMPTY_FLAGS);
       onUserSignedOut?.();
@@ -251,10 +261,28 @@ export function useShoppingSubscriptions({
         });
         if (snapshot.exists()) {
           const data = snapshot.data({ serverTimestamps: 'estimate' }) as DocumentData;
+          const accentPreset = normalizeAccentPreset(data.accentPreset) ?? undefined;
+          const sortPrefs =
+            data.sortPrefs !== undefined ? sanitizeSortPrefs(data.sortPrefs) : undefined;
+          const lastAddListIds =
+            data.lastAddListIds !== undefined
+              ? sanitizeLastAddListIds(data.lastAddListIds)
+              : undefined;
+          const lastView =
+            data.lastView !== undefined ? sanitizeLastView(data.lastView) ?? undefined : undefined;
+
+          setCloudSettingsExists(true);
+          setHasLegacyDefaultSort('defaultSort' in data);
           setCloudSettings({
             seededDefaults: Boolean(data.seededDefaults),
+            ...(accentPreset ? { accentPreset } : {}),
+            ...(sortPrefs ? { sortPrefs } : {}),
+            ...(lastAddListIds ? { lastAddListIds } : {}),
+            ...(lastView ? { lastView } : {}),
           });
         } else {
+          setCloudSettingsExists(false);
+          setHasLegacyDefaultSort(false);
           setCloudSettings({ seededDefaults: false });
         }
         setCloudLoadedFlags((prev) => ({ ...prev, settings: true }));
@@ -282,6 +310,8 @@ export function useShoppingSubscriptions({
     cloudProducts,
     cloudEntries,
     cloudSettings,
+    cloudSettingsExists,
+    hasLegacyDefaultSort,
     cloudLoadedFlags,
     serverSyncedFlags,
   };
