@@ -1,8 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { AppCoreProvider, useAppCore } from './core/store/useAppCore';
 import { CoreLayout } from './core/components/CoreLayout';
 import { ErrorBoundary } from './core/components/ErrorBoundary';
+import { useHorizontalSwipe } from './core/hooks/useHorizontalSwipe';
 import {
   type CatalogProduct,
   type EnrichedEntry,
@@ -23,6 +24,41 @@ import {
   saveSort,
 } from './features/shopping/utils/viewPrefs';
 
+type NavDestination =
+  | { tab: 'todo'; listId: null }
+  | { tab: 'list'; listId: string }
+  | { tab: 'favorites'; listId: null }
+  | { tab: 'settings'; listId: null };
+
+const ShoppingBrandEmblem: React.FC = () => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    aria-hidden="true"
+    className="w-4.5 h-4.5 sm:w-5 sm:h-5 shrink-0"
+  >
+    <path
+      d="M8.5 9V7.5a3.5 3.5 0 0 1 7 0V9"
+      stroke="currentColor"
+      strokeWidth="2.1"
+      strokeLinecap="round"
+    />
+    <path
+      d="M5.5 9.5c0-.55.45-1 1-1h11c.55 0 1 .45 1 1l-.9 8.75A2 2 0 0 1 15.61 20H8.39a2 2 0 0 1-1.99-1.75L5.5 9.5Z"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinejoin="round"
+    />
+    <path
+      d="m9.5 14.3 1.7 1.7 3.4-3.6"
+      stroke="currentColor"
+      strokeWidth="2.1"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
 const ShoppingWorkspace: React.FC = () => {
   const { user, authReady } = useAppCore();
   const { isLoadingData, lists, products, entries } = useShoppingStore();
@@ -30,6 +66,7 @@ const ShoppingWorkspace: React.FC = () => {
   const [initialView] = useState(() => loadLastView());
   const [activeTab, setActiveTab] = useState<ViewTab>(initialView.tab);
   const [selectedListId, setSelectedListId] = useState<string | null>(initialView.listId);
+  const [swipeAnim, setSwipeAnim] = useState<'from-right' | 'from-left' | null>(null);
 
   // Unified filter & per-view sort controls in the sticky sub-header
   const sortScopeKey =
@@ -98,23 +135,71 @@ const ShoppingWorkspace: React.FC = () => {
     [activeTab, selectedListId, lists]
   );
 
-  const openList = (listId: string) => {
-    setSelectedListId(listId);
-    setActiveTab('list');
-    saveLastView({ tab: 'list', listId });
-  };
+  // Ordered destinations matching top chips left-to-right, ending with Settings
+  const navDestinations = useMemo<NavDestination[]>(
+    () => [
+      { tab: 'todo', listId: null },
+      ...lists.map((loc): NavDestination => ({ tab: 'list', listId: loc.id })),
+      { tab: 'favorites', listId: null },
+      { tab: 'settings', listId: null },
+    ],
+    [lists]
+  );
 
-  const openTodo = () => {
-    setActiveTab('todo');
-    setSelectedListId(null);
-    saveLastView({ tab: 'todo' });
-  };
+  const currentNavIndex = useMemo(() => {
+    if (activeTab === 'list') {
+      return navDestinations.findIndex((d) => d.tab === 'list' && d.listId === selectedListId);
+    }
+    return navDestinations.findIndex((d) => d.tab === activeTab);
+  }, [navDestinations, activeTab, selectedListId]);
 
-  const openFavorites = () => {
-    setActiveTab('favorites');
-    setSelectedListId(null);
-    saveLastView({ tab: 'favorites' });
-  };
+  const navigateTo = useCallback(
+    (dest: NavDestination, anim: 'from-right' | 'from-left' | null = null) => {
+      setSwipeAnim(anim);
+      setActiveTab(dest.tab);
+      setSelectedListId(dest.listId);
+      if (dest.tab === 'list') {
+        saveLastView({ tab: 'list', listId: dest.listId });
+      } else if (dest.tab === 'todo' || dest.tab === 'favorites') {
+        saveLastView({ tab: dest.tab });
+      }
+    },
+    []
+  );
+
+  const openList = useCallback(
+    (listId: string) => navigateTo({ tab: 'list', listId }, null),
+    [navigateTo]
+  );
+
+  const openTodo = useCallback(() => navigateTo({ tab: 'todo', listId: null }, null), [navigateTo]);
+
+  const openFavorites = useCallback(
+    () => navigateTo({ tab: 'favorites', listId: null }, null),
+    [navigateTo]
+  );
+
+  const openSettings = useCallback(
+    () => navigateTo({ tab: 'settings', listId: null }, null),
+    [navigateTo]
+  );
+
+  // Horizontal touch swipe between views, stopping cleanly at Todo (left) and Settings (right)
+  const handleSwipeNext = useCallback(() => {
+    if (currentNavIndex < 0 || currentNavIndex >= navDestinations.length - 1) return;
+    navigateTo(navDestinations[currentNavIndex + 1], 'from-right');
+  }, [currentNavIndex, navDestinations, navigateTo]);
+
+  const handleSwipePrev = useCallback(() => {
+    if (currentNavIndex <= 0) return;
+    navigateTo(navDestinations[currentNavIndex - 1], 'from-left');
+  }, [currentNavIndex, navDestinations, navigateTo]);
+
+  const swipeHandlers = useHorizontalSwipe({
+    enabled: !addSheetOpen && !editingEntry,
+    onSwipeLeft: handleSwipeNext,
+    onSwipeRight: handleSwipePrev,
+  });
 
   const handleOpenAdd = (defaultList: string | null, prefillProduct: CatalogProduct | null = null) => {
     setAddDefaultListId(defaultList);
@@ -124,12 +209,21 @@ const ShoppingWorkspace: React.FC = () => {
 
   const isRestoringList = activeTab === 'list' && !activeList && (!authReady || isLoadingData);
   const currentDefaultListForAdd = activeTab === 'list' && activeList ? activeList.id : null;
+  const activeViewKey = activeTab === 'list' ? `list:${selectedListId ?? ''}` : activeTab;
+  const swipeAnimClass =
+    swipeAnim === 'from-right'
+      ? 'animate-swipe-in-right'
+      : swipeAnim === 'from-left'
+        ? 'animate-swipe-in-left'
+        : '';
 
   return (
     <CoreLayout
+      brandIcon={<ShoppingBrandEmblem />}
       onBrandClick={openTodo}
-      onSettingsClick={() => setActiveTab('settings')}
+      onSettingsClick={openSettings}
       isSettingsActive={activeTab === 'settings'}
+      mainTouchHandlers={swipeHandlers}
       subHeader={
         <ShoppingSubHeader
           activeTab={activeTab}
@@ -177,48 +271,50 @@ const ShoppingWorkspace: React.FC = () => {
       }
     >
       {/* Active View Content */}
-      {activeTab === 'todo' && (
-        <ShoppingListView
-          activeListId={null}
-          searchFilter={searchFilter}
-          sortMode={sortMode}
-          onOpenAdd={(listId, prod) => handleOpenAdd(listId, prod ?? null)}
-          onSelectEntry={setEditingEntry}
-          onNavigateToList={openList}
-        />
-      )}
+      <div key={activeViewKey} className={swipeAnimClass}>
+        {activeTab === 'todo' && (
+          <ShoppingListView
+            activeListId={null}
+            searchFilter={searchFilter}
+            sortMode={sortMode}
+            onOpenAdd={(listId, prod) => handleOpenAdd(listId, prod ?? null)}
+            onSelectEntry={setEditingEntry}
+            onNavigateToList={openList}
+          />
+        )}
 
-      {activeTab === 'list' && activeList && (
-        <ShoppingListView
-          activeListId={activeList.id}
-          searchFilter={searchFilter}
-          sortMode={sortMode}
-          onOpenAdd={(listId, prod) => handleOpenAdd(listId, prod ?? null)}
-          onSelectEntry={setEditingEntry}
-          onNavigateToList={openList}
-        />
-      )}
+        {activeTab === 'list' && activeList && (
+          <ShoppingListView
+            activeListId={activeList.id}
+            searchFilter={searchFilter}
+            sortMode={sortMode}
+            onOpenAdd={(listId, prod) => handleOpenAdd(listId, prod ?? null)}
+            onSelectEntry={setEditingEntry}
+            onNavigateToList={openList}
+          />
+        )}
 
-      {isRestoringList && (
-        <div className="bg-white rounded-xl border border-slate-200 shadow-xs divide-y divide-slate-100 overflow-hidden">
-          {[1, 2, 3, 4].map((i) => (
-            <div key={i} className="px-4 py-3.5 flex items-center space-x-3 animate-pulse">
-              <div className="w-5 h-5 rounded-full bg-slate-200" />
-              <div className="h-3.5 w-40 rounded bg-slate-200" />
-            </div>
-          ))}
-        </div>
-      )}
+        {isRestoringList && (
+          <div className="bg-white rounded-xl border border-slate-200 shadow-xs divide-y divide-slate-100 overflow-hidden">
+            {[1, 2, 3, 4].map((i) => (
+              <div key={i} className="px-4 py-3.5 flex items-center space-x-3 animate-pulse">
+                <div className="w-5 h-5 rounded-full bg-slate-200" />
+                <div className="h-3.5 w-40 rounded bg-slate-200" />
+              </div>
+            ))}
+          </div>
+        )}
 
-      {activeTab === 'favorites' && (
-        <FavoritesView
-          searchFilter={searchFilter}
-          sortMode={sortMode}
-          onAddProduct={(prod) => handleOpenAdd(null, prod ?? null)}
-        />
-      )}
+        {activeTab === 'favorites' && (
+          <FavoritesView
+            searchFilter={searchFilter}
+            sortMode={sortMode}
+            onAddProduct={(prod) => handleOpenAdd(null, prod ?? null)}
+          />
+        )}
 
-      {activeTab === 'settings' && <SettingsView />}
+        {activeTab === 'settings' && <SettingsView />}
+      </div>
     </CoreLayout>
   );
 };

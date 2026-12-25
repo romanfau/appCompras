@@ -73,16 +73,24 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
         }
       }
 
-      const timer = window.setTimeout(() => {
-        if (initialProduct) {
-          qtyInputRef.current?.focus();
-          qtyInputRef.current?.select();
-        } else {
-          inputRef.current?.focus();
-        }
-      }, 60);
+      // Avoid popping up the virtual keyboard on mobile/touch devices so the History list stays visible
+      const isTouchOrMobile =
+        typeof window !== 'undefined' &&
+        (window.innerWidth < 640 || window.matchMedia?.('(pointer: coarse)').matches);
+
       wasOpenRef.current = true;
-      return () => window.clearTimeout(timer);
+      if (!isTouchOrMobile) {
+        const timer = window.setTimeout(() => {
+          if (initialProduct) {
+            qtyInputRef.current?.focus();
+            qtyInputRef.current?.select();
+          } else {
+            inputRef.current?.focus();
+          }
+        }, 60);
+        return () => window.clearTimeout(timer);
+      }
+      return undefined;
     }
     if (!open) {
       wasOpenRef.current = false;
@@ -258,9 +266,9 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
           onSubmit={handleSubmitForm}
           className="p-3.5 space-y-2.5 border-b border-slate-200 shrink-0"
         >
-          {/* Product + Quantity (- / +) on one compact row */}
+          {/* Product + Compact Quantity (- / +) on one row */}
           <div className="space-y-1.5">
-            <div className="grid grid-cols-[minmax(0,1fr)_144px] sm:grid-cols-[minmax(0,1fr)_160px] gap-2.5 items-end">
+            <div className="grid grid-cols-[minmax(0,1fr)_104px] sm:grid-cols-[minmax(0,1fr)_124px] gap-2 items-end">
               <div className="space-y-1 min-w-0">
                 <label
                   htmlFor="add-product-name"
@@ -317,34 +325,12 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
             </p>
           </div>
 
-          {/* Combined Action & Target Locations Row: Cancelar + Añadir on left, then UBICACIONES + scrollable chips */}
+          {/* Combined Locations & Action Row: UBIC. + scrollable chips on left, Cancelar + Añadir on right */}
           <div className="pt-2 border-t border-slate-100 space-y-1">
             <div className="flex items-center gap-2 min-w-0">
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition cursor-pointer whitespace-nowrap"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting || !queryText.trim() || selectedListIds.length === 0}
-                  className="px-3.5 py-1.5 rounded-lg bg-accent-600 hover:bg-accent-500 disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-bold flex items-center justify-center space-x-1 shadow-xs transition cursor-pointer whitespace-nowrap"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>
-                    {selectedListIds.length > 1 ? `Añadir (${selectedListIds.length})` : 'Añadir'}
-                  </span>
-                </button>
-              </div>
-
-              <span className="h-5 w-px bg-slate-200 shrink-0" aria-hidden="true" />
-
               <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 min-w-0 flex-1">
                 <span className="text-[11px] font-bold text-slate-600 uppercase tracking-wider shrink-0">
-                  Ubicaciones
+                  UBIC.
                 </span>
                 {lists.length === 0 ? (
                   <span className="text-xs text-slate-500 whitespace-nowrap">
@@ -382,6 +368,28 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
                     );
                   })
                 )}
+              </div>
+
+              <span className="h-5 w-px bg-slate-200 shrink-0" aria-hidden="true" />
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition cursor-pointer whitespace-nowrap"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting || !queryText.trim() || selectedListIds.length === 0}
+                  className="px-3.5 py-1.5 rounded-lg bg-accent-600 hover:bg-accent-500 disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-bold flex items-center justify-center space-x-1 shadow-xs transition cursor-pointer whitespace-nowrap"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>
+                    {selectedListIds.length > 1 ? `Añadir (${selectedListIds.length})` : 'Añadir'}
+                  </span>
+                </button>
               </div>
             </div>
             {lists.length > 0 && selectedListIds.length === 0 && (

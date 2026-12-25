@@ -71,6 +71,36 @@
   animation: 0.2s ease-out slideUp;
 }
 
+@keyframes swipeInFromRight {
+  0% {
+    opacity: 0.72;
+    transform: translateX(18px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes swipeInFromLeft {
+  0% {
+    opacity: 0.72;
+    transform: translateX(-18px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.animate-swipe-in-right {
+  animation: 0.16s cubic-bezier(0.16, 1, 0.3, 1) swipeInFromRight;
+}
+
+.animate-swipe-in-left {
+  animation: 0.16s cubic-bezier(0.16, 1, 0.3, 1) swipeInFromLeft;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

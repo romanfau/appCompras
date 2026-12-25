@@ -103,7 +103,7 @@ export const EditEntryModal: React.FC<EditEntryModalProps> = ({ item, onClose })
 
         <form onSubmit={handleSave} className="p-3.5 space-y-3 overflow-y-auto">
           <div className="space-y-1.5">
-            <div className="grid grid-cols-[minmax(0,1fr)_144px] sm:grid-cols-[minmax(0,1fr)_160px] gap-2.5 items-end">
+            <div className="grid grid-cols-[minmax(0,1fr)_104px] sm:grid-cols-[minmax(0,1fr)_124px] gap-2 items-end">
               {/* Product display name */}
               <div className="space-y-1 min-w-0">
                 <label
@@ -143,7 +143,7 @@ export const EditEntryModal: React.FC<EditEntryModalProps> = ({ item, onClose })
             </p>
           </div>
 
-          <div className="pt-2 border-t border-slate-100 flex items-center justify-start gap-1.5">
+          <div className="pt-2 border-t border-slate-100 flex items-center justify-end gap-1.5">
             <button
               type="button"
               onClick={onClose}

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { ListChecks, Plus, Search, Star, X } from 'lucide-react';
 import type { ShoppingList, SortMode, ViewTab } from '../types/shopping';
 import { SortControl } from './SortControl';
@@ -41,11 +41,24 @@ export const ShoppingSubHeader: React.FC<ShoppingSubHeaderProps> = ({
   onSortChange,
   onAddClick,
 }) => {
+  const navRef = useRef<HTMLElement>(null);
+
+  // Smoothly keep the active chip visible in the horizontal bar after swiping or tapping
+  useEffect(() => {
+    const container = navRef.current;
+    if (!container) return;
+    const activeChip = container.querySelector<HTMLElement>('[aria-current="page"]');
+    if (activeChip && typeof activeChip.scrollIntoView === 'function') {
+      activeChip.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    }
+  }, [activeTab, selectedListId]);
+
   return (
     <div className="bg-white/95 backdrop-blur-xs border-b border-slate-200 shadow-2xs">
       <div className="max-w-7xl mx-auto px-3 sm:px-4 lg:px-6 py-1.5 sm:py-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
         {/* Left: Scrollable List & View Selector Chips */}
         <nav
+          ref={navRef}
           aria-label="Navegación de listas"
           className="flex items-center space-x-1.5 overflow-x-auto no-scrollbar min-w-0 flex-1"
         >

@@ -1,4 +1,5 @@
 import { APP_CONFIG } from '../config/appConfig';
+import { syncDynamicAppIcon } from './dynamicAppIcon';
 
 export type AccentPresetId =
   | 'emerald'
@@ -278,6 +279,7 @@ export function applyAccentPreset(preset: AccentPresetId): void {
   (Object.keys(theme.shades) as AccentShade[]).forEach((shade) => {
     root.style.setProperty(`--accent-${shade}`, theme.shades[shade]);
   });
+  void syncDynamicAppIcon(theme.swatch, theme.id === getDefaultAccentPreset());
 }
 
 export function initAccentTheme(): AccentPresetId {

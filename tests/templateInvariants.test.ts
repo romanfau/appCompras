@@ -11,6 +11,7 @@ import {
   isValidAccentPreset,
   type AccentShade,
 } from '../src/core/theme/accentThemes';
+import { recolorIconSvg } from '../src/core/theme/dynamicAppIcon';
 import { LOCATION_COLORS, pickNextLocationColor } from '../src/features/shopping/types/shopping';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -294,6 +295,15 @@ test('accent presets and location colors share the exact 8 high-contrast colors 
     '9th location color must be a distinct tone variant'
   );
   assert.ok(findAccentPresetByHex(ninth) !== null, '9th location tone must belong to a valid accent family');
+});
+
+test('public/icon.svg recolors cleanly for any accent preset and adds explicit dimensions for canvas rasterization', () => {
+  const baseSvg = fs.readFileSync(path.join(ROOT, 'public/icon.svg'), 'utf8');
+  const tintedBlue = recolorIconSvg(baseSvg, ACCENT_THEMES.blue.swatch);
+
+  assert.ok(tintedBlue.includes('width="512" height="512"'), 'Tinted SVG must declare explicit dimensions');
+  assert.ok(tintedBlue.includes(ACCENT_THEMES.blue.swatch), 'Tinted SVG must contain target accent hex');
+  assert.ok(!tintedBlue.toLowerCase().includes('#15803d'), 'Tinted SVG must replace all base brand hex occurrences');
 });
 
 

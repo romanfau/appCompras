@@ -30,7 +30,7 @@ export const QuantityStepper: React.FC<QuantityStepperProps> = ({
         disabled={isAtMin}
         onClick={() => onChange(stepQuantity(value, -1))}
         aria-label="Disminuir cantidad"
-        className="w-8 h-full flex items-center justify-center text-slate-600 hover:bg-slate-200/70 disabled:opacity-35 disabled:hover:bg-transparent shrink-0 transition cursor-pointer"
+        className="w-7 sm:w-8 h-full flex items-center justify-center text-slate-600 hover:bg-slate-200/70 disabled:opacity-35 disabled:hover:bg-transparent shrink-0 transition cursor-pointer"
       >
         <Minus className="w-3.5 h-3.5" />
       </button>
@@ -42,13 +42,13 @@ export const QuantityStepper: React.FC<QuantityStepperProps> = ({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder="1"
-        className="w-full min-w-0 h-full px-1 text-center text-sm font-semibold bg-transparent text-slate-900 focus:outline-none"
+        className="w-full min-w-0 h-full px-0.5 text-center text-xs sm:text-sm font-semibold bg-transparent text-slate-900 focus:outline-none"
       />
       <button
         type="button"
         onClick={() => onChange(stepQuantity(value, 1))}
         aria-label="Aumentar cantidad"
-        className="w-8 h-full flex items-center justify-center text-slate-600 hover:bg-slate-200/70 shrink-0 transition cursor-pointer"
+        className="w-7 sm:w-8 h-full flex items-center justify-center text-slate-600 hover:bg-slate-200/70 shrink-0 transition cursor-pointer"
       >
         <Plus className="w-3.5 h-3.5" />
       </button>

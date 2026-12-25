@@ -1,12 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Check,
+  Copy,
   LogOut,
-  Palette,
   RefreshCw,
-  RotateCcw,
   Server,
-  Smartphone,
   UserCircle2,
   Wifi,
   WifiOff,
@@ -19,14 +17,14 @@ import {
   isDevDatabase,
   offlinePersistenceEnabled,
 } from '../../firebase/config';
-import { useAccentTheme } from '../../hooks/useAccentTheme';
 import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 import { usePWAInstall } from '../../hooks/usePWAInstall';
 import { usePWAUpdate } from '../../hooks/usePWAUpdate';
 import { useAppCore } from '../../store/useAppCore';
 import { getDisplayAppUrl, rememberActiveAppUrl } from '../../utils/appUrl';
+import { copyTextToClipboard } from '../../utils/clipboard';
 import { ConfirmDialog } from '../ConfirmDialog';
-import { PWAInstallButton } from '../PWAInstallButton';
+import { AppearanceAndInstallSubcard } from './AppearanceAndInstallSubcard';
 import { SettingsSection } from './SettingsSection';
 
 interface AccountAndSystemCardProps {
@@ -49,15 +47,9 @@ export const AccountAndSystemCard: React.FC<AccountAndSystemCardProps> = ({
   const { isInstalled, swStatus } = usePWAInstall();
   const { updateAvailable, availableVersion, checking, updating, applyUpdate, checkForUpdate } =
     usePWAUpdate();
-  const {
-    preset: activeAccentPreset,
-    isCustom: isCustomAccent,
-    theme: activeAccentTheme,
-    presets: accentPresets,
-    setPreset: setAccentPreset,
-    resetPreset: resetAccentPreset,
-  } = useAccentTheme();
   const [confirmOfflineSignOut, setConfirmOfflineSignOut] = useState(false);
+  const [copiedUrl, setCopiedUrl] = useState(false);
+  const copyResetTimerRef = useRef<number | null>(null);
 
   // Keep last active online URL saved cleanly inside an effect (never during render)
   useEffect(() => {
@@ -66,9 +58,34 @@ export const AccountAndSystemCard: React.FC<AccountAndSystemCardProps> = ({
     }
   }, [isOnline]);
 
+  useEffect(() => {
+    return () => {
+      if (copyResetTimerRef.current !== null) {
+        window.clearTimeout(copyResetTimerRef.current);
+      }
+    };
+  }, []);
+
   const currentAppUrl = getDisplayAppUrl(isOnline);
   const accessMode = getAccessModeSummary();
   const { displayName } = getAppBranding(isDevDatabase);
+
+  const handleCopyAppUrl = async () => {
+    const copied = await copyTextToClipboard(currentAppUrl);
+    if (copied) {
+      setCopiedUrl(true);
+      if (copyResetTimerRef.current !== null) {
+        window.clearTimeout(copyResetTimerRef.current);
+      }
+      copyResetTimerRef.current = window.setTimeout(() => {
+        copyResetTimerRef.current = null;
+        setCopiedUrl(false);
+      }, 2000);
+      pushToast({ message: 'URL copiada al portapapeles.', tone: 'success' });
+    } else {
+      pushToast({ message: 'No se pudo copiar la URL automáticamente.', tone: 'warning' });
+    }
+  };
 
   const userInitials = (user?.displayName || user?.email || 'U')
     .split(/\s+/)
@@ -273,8 +290,27 @@ export const AccountAndSystemCard: React.FC<AccountAndSystemCardProps> = ({
         <dl className="pt-3 border-t border-slate-200/80 grid grid-cols-1 sm:grid-cols-3 gap-x-5 gap-y-3">
           <div className="sm:col-span-3">
             <dt className="text-[11px] text-slate-500">URL de la aplicación</dt>
-            <dd className="mt-0.5 font-mono text-xs font-semibold text-slate-900 break-all">
-              {currentAppUrl}
+            <dd className="mt-0.5 flex items-center gap-1.5 flex-wrap">
+              <span className="font-mono text-xs font-semibold text-slate-900 break-all">
+                {currentAppUrl}
+              </span>
+              <button
+                type="button"
+                onClick={() => void handleCopyAppUrl()}
+                aria-label="Copiar URL al portapapeles"
+                title={copiedUrl ? 'URL copiada' : 'Copiar URL'}
+                className={`p-1 rounded-md border transition-colors shrink-0 cursor-pointer ${
+                  copiedUrl
+                    ? 'border-accent-600 bg-accent-600 text-white'
+                    : 'border-accent-200 bg-accent-50 text-accent-600 hover:bg-accent-100 hover:text-accent-700 hover:border-accent-300'
+                }`}
+              >
+                {copiedUrl ? (
+                  <Check className="w-3.5 h-3.5" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5" />
+                )}
+              </button>
             </dd>
             {!isOnline && (
               <p className="text-[11px] text-slate-500 mt-0.5">
@@ -329,83 +365,7 @@ export const AccountAndSystemCard: React.FC<AccountAndSystemCardProps> = ({
       </div>
 
       {/* Subcard 3: Accent Color & PWA Install (closes the App section) */}
-      <div className="p-3 sm:p-3.5 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="space-y-0.5 text-xs">
-            <div className="flex items-center gap-1.5 font-bold text-slate-800">
-              <Palette className="w-3.5 h-3.5 text-accent-600 shrink-0" />
-              <span>Color de acento</span>
-              <span className="font-normal text-slate-500">· {activeAccentTheme.label}</span>
-            </div>
-            <p className="text-[11px] text-slate-500">
-              Personaliza el color principal en este dispositivo (por defecto desde{' '}
-              <span className="font-mono">app.identity.json</span>).
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-            <div
-              role="radiogroup"
-              aria-label="Color de acento"
-              className="flex flex-wrap items-center gap-1.5"
-            >
-              {accentPresets.map((item) => {
-                const selected = item.id === activeAccentPreset;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={selected}
-                    aria-label={item.label}
-                    title={item.label}
-                    onClick={() => setAccentPreset(item.id)}
-                    style={{ backgroundColor: item.swatch }}
-                    className={`w-7 h-7 rounded-lg flex items-center justify-center transition-transform cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-slate-900 ${
-                      selected ? 'ring-2 ring-offset-2 ring-slate-900 scale-105' : 'hover:scale-105'
-                    }`}
-                  >
-                    {selected && <Check className="w-3.5 h-3.5 text-white stroke-[3]" />}
-                  </button>
-                );
-              })}
-            </div>
-
-            {isCustomAccent && (
-              <button
-                type="button"
-                onClick={() => resetAccentPreset()}
-                title="Volver al color predeterminado de la aplicación"
-                className="ml-1 inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100/70 px-2 py-1 text-[11px] font-semibold text-slate-600 transition-colors cursor-pointer"
-              >
-                <RotateCcw className="w-3 h-3" />
-                <span>Restablecer</span>
-              </button>
-            )}
-          </div>
-        </div>
-
-        <div className="pt-3 border-t border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="space-y-1 text-xs text-slate-600 leading-relaxed">
-            <div className="flex items-center gap-1.5 font-bold text-slate-800">
-              <Smartphone className="w-3.5 h-3.5 text-accent-600 shrink-0" />
-              <span>Instalar en tu pantalla de inicio (uso sin cobertura)</span>
-            </div>
-            <div className="space-y-0.5 text-[11px] text-slate-600">
-              <p>
-                <strong>iOS (Safari):</strong> <em>Compartir</em> →{' '}
-                <em>Añadir a pantalla de inicio</em>
-              </p>
-              <p>
-                <strong>Android (Chrome):</strong> Menú <em>⋮</em> → <em>Instalar aplicación</em>
-              </p>
-            </div>
-          </div>
-          <div className="shrink-0">
-            <PWAInstallButton />
-          </div>
-        </div>
-      </div>
+      <AppearanceAndInstallSubcard />
 
       <ConfirmDialog
         open={confirmOfflineSignOut}

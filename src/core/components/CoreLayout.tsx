@@ -27,6 +27,11 @@ export interface CoreLayoutProps {
   floatingAction?: React.ReactNode;
   /** Optional modals, sheets, or dialogs mounted outside `<main>`. */
   overlays?: React.ReactNode;
+  /** Optional touch gesture handlers attached to the main workspace container. */
+  mainTouchHandlers?: Pick<
+    React.HTMLAttributes<HTMLElement>,
+    'onTouchStart' | 'onTouchMove' | 'onTouchEnd' | 'onTouchCancel'
+  >;
   /** Main workspace content rendered inside `<main>`. */
   children: React.ReactNode;
 }
@@ -49,6 +54,7 @@ export const CoreLayout: React.FC<CoreLayoutProps> = ({
   subHeader,
   floatingAction,
   overlays,
+  mainTouchHandlers,
   children,
 }) => {
   const { user, authReady, authBusy, databaseRestoring, retryConnection } = useAppCore();
@@ -218,7 +224,10 @@ export const CoreLayout: React.FC<CoreLayoutProps> = ({
       )}
 
       {/* Main Workspace */}
-      <main className="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-4 lg:px-6 pt-3 sm:pt-4 pb-24 sm:pb-8 space-y-2.5 sm:space-y-3">
+      <main
+        {...mainTouchHandlers}
+        className="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-4 lg:px-6 pt-3 sm:pt-4 pb-24 sm:pb-8 space-y-2.5 sm:space-y-3"
+      >
         {children}
       </main>
 
