@@ -30,6 +30,14 @@ export function sanitizeQuantity(raw: string | undefined | null): string {
 }
 
 /**
+ * Cleans an optional per-entry comment (e.g. offer/discount note);
+ * collapses whitespace/newlines and clamps to FIELD_LIMITS.COMMENT_MAX.
+ */
+export function sanitizeComment(raw: string | undefined | null): string {
+  return (raw ?? '').trim().replace(/\s+/g, ' ').slice(0, FIELD_LIMITS.COMMENT_MAX);
+}
+
+/**
  * Increments or decrements a numeric or leading-integer quantity (e.g. "1", "2 litros").
  */
 export function stepQuantity(current: string, delta: 1 | -1): string {

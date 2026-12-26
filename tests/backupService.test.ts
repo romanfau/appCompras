@@ -76,6 +76,7 @@ test('shopping backup round-trip preserves data, reuses existing IDs, drops orph
       listId: 'lst_existing_sanagus',
       productId: 'prd_existing_leche',
       quantity: '2 litros',
+      comment: '25% de descuento',
       createdAt: now - 5_000,
       updatedAt: now - 5_000,
     },
@@ -87,6 +88,7 @@ test('shopping backup round-trip preserves data, reuses existing IDs, drops orph
     products: existingProducts,
     entries: sampleEntries,
   });
+  assert.ok(exported.includes('25% de descuento'), 'Exported backup JSON must preserve entry comment');
   const inspected = inspectShoppingBackupJson(exported);
   assert.equal(inspected.ok, true);
   if (inspected.ok) {
@@ -151,9 +153,40 @@ test('shopping backup round-trip preserves data, reuses existing IDs, drops orph
   const longProd = result.products.find((p) => p.id !== 'prd_existing_leche');
   assert.equal(longProd?.name.length, FIELD_LIMITS.PRODUCT_NAME_MAX);
 
-  // Orphaned entry dropped; valid entry remapped to real listId & productId
+  // Orphaned entry dropped; valid entry remapped to real listId & productId with default "" comment
   assert.equal(result.entries.length, 1);
   assert.equal(result.entries[0].listId, 'lst_existing_sanagus');
   assert.equal(result.entries[0].productId, 'prd_existing_leche');
   assert.equal(result.entries[0].quantity, '3');
+  assert.equal(result.entries[0].comment, '');
+
+  // Re-importing the freshly exported backup preserves non-empty comments end-to-end
+  const roundTrip = parseAndSanitizeBackupJson({
+    jsonText: exported,
+    uid: 'uid_1',
+    existingLists: [],
+    existingProducts: [],
+  });
+  assert.equal(roundTrip.ok, true);
+  if (roundTrip.ok) {
+    assert.equal(roundTrip.entries.length, 1);
+    assert.equal(roundTrip.entries[0].comment, '25% de descuento');
+  }
+
+  // Malformed records lacking IDs must never create bogus 'undefined' entry links
+  const malformedPayload = {
+    lists: [{ name: 'SinId', color: '#059669' }],
+    products: [{ name: 'ProductoSinId', isFavorite: false }],
+    entries: [{ quantity: '2', comment: 'No debe entrar' }],
+  };
+  const malformedRes = parseAndSanitizeBackupJson({
+    jsonText: JSON.stringify(malformedPayload),
+    uid: 'uid_1',
+    existingLists: [],
+    existingProducts: [],
+  });
+  assert.equal(malformedRes.ok, true);
+  if (malformedRes.ok) {
+    assert.equal(malformedRes.entries.length, 0);
+  }
 });

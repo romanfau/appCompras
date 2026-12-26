@@ -67,6 +67,7 @@ const entries: ListEntry[] = [
     listId: 'lst_sanagus',
     productId: 'prd_leche',
     quantity: '2 litros',
+    comment: '',
     createdAt: 1000,
     updatedAt: 2500,
   },
@@ -76,6 +77,7 @@ const entries: ListEntry[] = [
     listId: 'lst_sanagus',
     productId: 'prd_agua',
     quantity: '1',
+    comment: '',
     createdAt: 1000,
     updatedAt: 3500,
   },
@@ -85,6 +87,7 @@ const entries: ListEntry[] = [
     listId: 'lst_sejas',
     productId: 'prd_pan',
     quantity: '3 barras',
+    comment: '',
     createdAt: 1000,
     updatedAt: 4500,
   },
@@ -95,6 +98,7 @@ const entries: ListEntry[] = [
     listId: 'lst_deleted',
     productId: 'prd_pan',
     quantity: '1',
+    comment: '',
     createdAt: 1000,
     updatedAt: 5000,
   },
@@ -199,5 +203,36 @@ test('formatShoppingListAsText groups Todo view by configured location order and
   assert.equal(
     formatShoppingListAsText({ activeList: null, lists, items: [] }),
     ''
+  );
+});
+
+test('selectVisibleEntries matches entry comments and formatShoppingListAsText appends non-empty comments', () => {
+  const entriesWithComment: ListEntry[] = [
+    { ...entries[0], comment: '25% de descuento' },
+    entries[1],
+  ];
+
+  const matched = selectVisibleEntries({
+    lists,
+    products,
+    entries: entriesWithComment,
+    activeListId: null,
+    searchFilter: 'descuento',
+    sortMode: 'alpha',
+  });
+  assert.equal(matched.length, 1);
+  assert.equal(matched[0].product.id, 'prd_leche');
+
+  const allSanAgus = selectVisibleEntries({
+    lists,
+    products,
+    entries: entriesWithComment,
+    activeListId: 'lst_sanagus',
+    searchFilter: '',
+    sortMode: 'alpha',
+  });
+  assert.equal(
+    formatShoppingListAsText({ activeList: lists[0], lists, items: allSanAgus }),
+    ['SanAgus (2)', '- Água mineral', '- Leche (2 litros) — 25% de descuento'].join('\n')
   );
 });

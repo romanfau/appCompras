@@ -1,9 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Check, Star, X } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Check, MessageSquareText, Star, X } from 'lucide-react';
 import { useEscapeKey } from '../../../core/hooks/useEscapeKey';
 import { FIELD_LIMITS, type EnrichedEntry } from '../types/shopping';
 import { useShoppingStore } from '../store/useShoppingStore';
-import { sanitizeQuantity } from '../utils/normalize';
+import { sanitizeComment, sanitizeQuantity } from '../utils/normalize';
 import { LocationChipsSelector } from './LocationChipsSelector';
 import { QuantityStepper } from './QuantityStepper';
 
@@ -17,8 +17,10 @@ export const EditEntryModal: React.FC<EditEntryModalProps> = ({ item, onClose })
     useShoppingStore();
 
   const [quantity, setQuantity] = useState('1');
+  const [comment, setComment] = useState('');
   const [name, setName] = useState('');
   const [selectedListIds, setSelectedListIds] = useState<string[]>([]);
+  const [occupiedNotice, setOccupiedNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const initializedEntryIdRef = useRef<string | null>(null);
 
@@ -26,54 +28,69 @@ export const EditEntryModal: React.FC<EditEntryModalProps> = ({ item, onClose })
   useEffect(() => {
     if (!item) {
       initializedEntryIdRef.current = null;
+      setOccupiedNotice(null);
       return;
     }
     if (initializedEntryIdRef.current === item.entry.id) return;
     initializedEntryIdRef.current = item.entry.id;
 
     setQuantity(item.entry.quantity);
+    setComment(item.entry.comment ?? '');
     setName(item.product.name);
+    setSelectedListIds([item.entry.listId]);
+    setOccupiedNotice(null);
+  }, [item]);
 
-    const assignedSet = new Set(
-      entries.filter((e) => e.productId === item.product.id).map((e) => e.listId)
-    );
-    assignedSet.add(item.entry.listId);
-    const orderedAssigned = lists.map((l) => l.id).filter((id) => assignedSet.has(id));
-    setSelectedListIds(orderedAssigned.length > 0 ? orderedAssigned : [item.entry.listId]);
-  }, [item, entries, lists]);
+  const activeEntry = item
+    ? entries.find((e) => e.id === item.entry.id) ?? item.entry
+    : null;
+  const activeProduct = item
+    ? products.find((p) => p.id === item.product.id) ?? item.product
+    : null;
 
-  // Keep selected destinations valid if lists change while modal is open
+  // Locations (other than the one currently being edited) where this product already exists
+  const occupiedListIds = useMemo(() => {
+    if (!activeEntry || !activeProduct) return new Set<string>();
+    const set = new Set<string>();
+    for (const e of entries) {
+      if (e.productId === activeProduct.id && e.listId !== activeEntry.listId) {
+        set.add(e.listId);
+      }
+    }
+    return set;
+  }, [entries, activeEntry?.listId, activeProduct?.id]);
+
+  // Keep selected destinations valid if lists or occupied entries change live while modal is open
   useEffect(() => {
     if (!item) return;
-    setSelectedListIds((prev) => prev.filter((id) => lists.some((l) => l.id === id)));
-  }, [item, lists]);
+    setSelectedListIds((prev) =>
+      prev.filter((id) => lists.some((l) => l.id === id) && !occupiedListIds.has(id))
+    );
+  }, [item, lists, occupiedListIds]);
 
   useEscapeKey(Boolean(item), onClose);
 
-  if (!item) return null;
+  if (!item || !activeEntry || !activeProduct) return null;
 
-  const entry = entries.find((e) => e.id === item.entry.id) ?? item.entry;
-  const product = products.find((p) => p.id === item.product.id) ?? item.product;
+  const entry = activeEntry;
+  const product = activeProduct;
   const currentList = lists.find((l) => l.id === item.list.id) ?? item.list;
 
   const toggleLocationChip = (listId: string) => {
+    if (occupiedListIds.has(listId)) return;
+    setOccupiedNotice(null);
     setSelectedListIds((prev) =>
       prev.includes(listId) ? prev.filter((id) => id !== listId) : [...prev, listId]
     );
   };
 
-  const singleSelectedList =
-    selectedListIds.length === 1
-      ? lists.find((l) => l.id === selectedListIds[0]) ?? currentList
-      : null;
+  const handleOccupiedChipClick = (listId: string) => {
+    const locName = lists.find((l) => l.id === listId)?.name ?? 'esa ubicación';
+    setOccupiedNotice(`Ya existe en ${locName}. Para editarlo allí, ábrelo desde ${locName}.`);
+  };
 
-  const headerTitle = singleSelectedList
-    ? `Editar en ${singleSelectedList.name}`
-    : selectedListIds.length > 1
-      ? `Editar (${selectedListIds.length} ubicaciones)`
-      : `Editar en ${currentList.name}`;
-
-  const headerDotColor = singleSelectedList?.color ?? currentList.color;
+  const headerTitle = `Editar en ${currentList.name}`;
+  const headerDotColor = currentList.color;
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -88,6 +105,7 @@ export const EditEntryModal: React.FC<EditEntryModalProps> = ({ item, onClose })
         entryId: entry.id,
         targetListIds: selectedListIds,
         quantity: sanitizeQuantity(quantity),
+        comment: sanitizeComment(comment),
       });
       if (!ok) return;
       onClose();
@@ -95,6 +113,11 @@ export const EditEntryModal: React.FC<EditEntryModalProps> = ({ item, onClose })
       setSaving(false);
     }
   };
+
+  const statusNotice =
+    lists.length > 0 && selectedListIds.length === 0
+      ? 'Elige al menos una ubicación'
+      : occupiedNotice;
 
   return (
     <div
@@ -144,7 +167,7 @@ export const EditEntryModal: React.FC<EditEntryModalProps> = ({ item, onClose })
           </div>
         </div>
 
-        <form onSubmit={handleSave} className="p-3.5 space-y-3 overflow-y-auto">
+        <form onSubmit={handleSave} className="p-3 space-y-2.5 overflow-y-auto">
           <div className="space-y-1.5">
             <div className="grid grid-cols-[minmax(0,1fr)_104px] sm:grid-cols-[minmax(0,1fr)_124px] gap-2 items-end">
               {/* Product display name */}
@@ -181,9 +204,30 @@ export const EditEntryModal: React.FC<EditEntryModalProps> = ({ item, onClose })
               </div>
             </div>
 
-            <p className="text-[11px] text-slate-400">
-              En cantidad también puedes escribir texto (ej. 500 g, 2 litros).
-            </p>
+            {/* Ultra-compact per-location comment input */}
+            <div className="relative">
+              <MessageSquareText className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                id="edit-entry-comment"
+                type="text"
+                maxLength={FIELD_LIMITS.COMMENT_MAX}
+                value={comment}
+                onChange={(e) => setComment(e.target.value)}
+                aria-label="Comentarios"
+                placeholder="Comentarios (ej. 25% dto., oferta hasta fin de mes)"
+                className="w-full h-8 pl-8 pr-7 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-700 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-accent-500 focus:bg-white transition"
+              />
+              {comment && (
+                <button
+                  type="button"
+                  onClick={() => setComment('')}
+                  aria-label="Limpiar comentario"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Combined Multi-Location Chips & Save Action Row (identical to AddProductSheet) */}
@@ -192,7 +236,9 @@ export const EditEntryModal: React.FC<EditEntryModalProps> = ({ item, onClose })
               <LocationChipsSelector
                 lists={lists}
                 selectedListIds={selectedListIds}
+                occupiedListIds={occupiedListIds}
                 onToggle={toggleLocationChip}
+                onOccupiedClick={handleOccupiedChipClick}
               />
 
               <span className="h-5 w-px bg-slate-200 shrink-0" aria-hidden="true" />
@@ -206,10 +252,8 @@ export const EditEntryModal: React.FC<EditEntryModalProps> = ({ item, onClose })
                 <span>Guardar</span>
               </button>
             </div>
-            {lists.length > 0 && selectedListIds.length === 0 && (
-              <p className="text-[11px] font-semibold text-amber-600">
-                Elige al menos una ubicación
-              </p>
+            {statusNotice && (
+              <p className="text-[11px] font-semibold text-amber-600">{statusNotice}</p>
             )}
           </div>
         </form>

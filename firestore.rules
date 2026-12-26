@@ -79,8 +79,8 @@ service cloud.firestore {
     }
 
     function isValidEntry(data, entryId) {
-      return data.keys().hasAll(['id', 'ownerId', 'listId', 'productId', 'quantity', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'ownerId', 'listId', 'productId', 'quantity', 'createdAt', 'updatedAt'])
+      return data.keys().hasAll(['id', 'ownerId', 'listId', 'productId', 'quantity', 'comment', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'listId', 'productId', 'quantity', 'comment', 'createdAt', 'updatedAt'])
         && isValidId(data.id)
         && data.id == entryId
         && isValidId(data.ownerId)
@@ -88,6 +88,7 @@ service cloud.firestore {
         && isValidId(data.listId)
         && isValidId(data.productId)
         && data.quantity is string && data.quantity.size() >= 1 && data.quantity.size() <= 40
+        && data.comment is string && data.comment.size() <= 160
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -274,7 +275,7 @@ service cloud.firestore {
         && incoming().productId == existing().productId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['quantity', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['quantity', 'comment', 'updatedAt']);
 
       allow delete: if isVerified()
         && isValidId(entryId)

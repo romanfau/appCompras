@@ -7,6 +7,7 @@ import {
   makeEntryId,
   makeSafeId,
   normalizeProductName,
+  sanitizeComment,
   sanitizeHexColor,
   sanitizeName,
   sanitizeQuantity,
@@ -39,6 +40,16 @@ test('sanitizeQuantity defaults empty input to "1" and enforces QUANTITY_MAX', (
     sanitizeQuantity('1'.repeat(60)).length,
     FIELD_LIMITS.QUANTITY_MAX
   );
+});
+
+test('sanitizeComment defaults empty input to "" and enforces COMMENT_MAX', () => {
+  assert.equal(sanitizeComment(undefined), '');
+  assert.equal(sanitizeComment('   \n\t  '), '');
+  assert.equal(
+    sanitizeComment('  25%   de descuento\nhasta fin de mes  '),
+    '25% de descuento hasta fin de mes'
+  );
+  assert.equal(sanitizeComment('C'.repeat(220)).length, FIELD_LIMITS.COMMENT_MAX);
 });
 
 test('sanitizeHexColor accepts valid hex and rejects invalid or XSS strings', () => {

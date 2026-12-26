@@ -102,13 +102,17 @@ export const HistoryQuickPickList: React.FC<HistoryQuickPickListProps> = ({
 
                   <button
                     type="button"
-                    disabled={selectedListIds.length === 0}
+                    disabled={selectedListIds.length === 0 || pendingInAllSelected}
                     onClick={() => onQuickAddProduct(prod)}
-                    aria-label={`Añadir ${prod.name}`}
-                    className={`inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    aria-label={
                       pendingInAllSelected
-                        ? 'bg-accent-50 text-accent-700 border border-accent-200'
-                        : 'bg-slate-900 text-white hover:bg-accent-600 disabled:bg-slate-200 disabled:text-slate-400'
+                        ? `${prod.name} ya está en las ubicaciones seleccionadas`
+                        : `Añadir ${prod.name}`
+                    }
+                    className={`inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
+                      pendingInAllSelected
+                        ? 'bg-accent-50 text-accent-700 border border-accent-200 cursor-default'
+                        : 'bg-accent-600 text-white hover:bg-accent-500 shadow-2xs cursor-pointer disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed'
                     }`}
                   >
                     {pendingInAllSelected ? (

@@ -3,11 +3,18 @@ import { isDevDatabase, OperationType } from '../../../core/firebase/config';
 import { commitFirestoreWrite } from '../../../core/firebase/firestoreHelpers';
 import { SHOPPING_COLLECTIONS } from '../config/collections';
 import type { CatalogProduct, ListEntry, ShoppingList } from '../types/shopping';
-import { makeEntryId, makeSafeId, normalizeProductName, sanitizeQuantity } from '../utils/normalize';
+import {
+  makeEntryId,
+  makeSafeId,
+  normalizeProductName,
+  sanitizeComment,
+  sanitizeQuantity,
+} from '../utils/normalize';
 
 interface SampleShoppingItem {
   name: string;
   quantity: string;
+  comment?: string;
   listIds: string[];
   isFavorite: boolean;
   boughtAgoHours?: number;
@@ -37,11 +44,23 @@ export async function seedShoppingSampleData(params: {
   }
 
   const sampleItems: SampleShoppingItem[] = [
-    { name: 'Leche entera', quantity: '2 litros', listIds: [sanAgus.id], isFavorite: true },
+    {
+      name: 'Leche entera',
+      quantity: '2 litros',
+      comment: '25% de descuento en la 2.ª unidad',
+      listIds: [sanAgus.id],
+      isFavorite: true,
+    },
     { name: 'Pan de masa madre', quantity: '1', listIds: [sanAgus.id], isFavorite: true },
     { name: 'Huevos camperos', quantity: '12', listIds: [sanAgus.id, sejas.id], isFavorite: true },
     { name: 'Tomates de rama', quantity: '1 kg', listIds: [sejas.id], isFavorite: false },
-    { name: 'Aceite de oliva virgen extra', quantity: '1', listIds: [sejas.id], isFavorite: true },
+    {
+      name: 'Aceite de oliva virgen extra',
+      quantity: '1',
+      comment: 'Oferta válida hasta final de mes',
+      listIds: [sejas.id],
+      isFavorite: true,
+    },
     { name: 'Carne picada mixta', quantity: '500 g', listIds: [sanAgus.id], isFavorite: false },
     { name: 'Yogur natural', quantity: '4', listIds: [sejas.id], isFavorite: true },
     { name: 'Café en grano', quantity: '1', listIds: [], isFavorite: true, boughtAgoHours: 3 },
@@ -81,6 +100,7 @@ export async function seedShoppingSampleData(params: {
           listId: lid,
           productId,
           quantity: sanitizeQuantity(item.quantity),
+          comment: sanitizeComment(item.comment),
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });

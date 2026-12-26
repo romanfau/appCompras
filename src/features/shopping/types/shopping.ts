@@ -37,6 +37,7 @@ export interface ListEntry {
   listId: string;
   productId: string;
   quantity: string;
+  comment: string;
   createdAt: number;
   updatedAt: number;
 }
@@ -130,6 +131,7 @@ export const FIELD_LIMITS = {
   LIST_NAME_MAX: 60,
   PRODUCT_NAME_MAX: 100,
   QUANTITY_MAX: 40,
+  COMMENT_MAX: 160,
   ID_MAX: 128,
   SETTINGS_MAP_MAX: 50,
   SETTINGS_LIST_MAX: 50,

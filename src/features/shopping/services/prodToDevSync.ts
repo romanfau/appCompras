@@ -26,6 +26,7 @@ import {
   makeEntryId,
   makeSafeId,
   normalizeProductName,
+  sanitizeComment,
   sanitizeHexColor,
   sanitizeName,
   sanitizeQuantity,
@@ -170,6 +171,7 @@ export async function syncProductionToDevelopment(params: {
                 listId: mappedListId,
                 productId: mappedProdId,
                 quantity: sanitizeQuantity(String(data.quantity ?? '1')),
+                comment: sanitizeComment(typeof data.comment === 'string' ? data.comment : ''),
                 createdAt: serverTimestamp(),
                 updatedAt: serverTimestamp(),
               })

@@ -94,6 +94,7 @@ export async function importShoppingBackupToFirestore(params: {
       ? (batch) =>
           batch.update(doc(db, SHOPPING_COLLECTIONS.ENTRIES, e.id), {
             quantity: e.quantity,
+            comment: e.comment,
             updatedAt: serverTimestamp(),
           })
       : (batch) =>
@@ -103,6 +104,7 @@ export async function importShoppingBackupToFirestore(params: {
             listId: e.listId,
             productId: e.productId,
             quantity: e.quantity,
+            comment: e.comment,
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
           })

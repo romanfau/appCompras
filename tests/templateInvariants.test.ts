@@ -358,7 +358,7 @@ test('AddProductSheet saves lastAddListIds only on Añadir actions, never on loc
     'toggleLocationChip must not persist lastAddListIds; persistence must happen only when pressing Añadir'
   );
   assert.ok(
-    sheetText.includes('saveLastAddListIds(selectedListIds)'),
+    sheetText.includes('saveLastAddListIds('),
     'AddProductSheet must persist lastAddListIds when submitting or quick-adding'
   );
 });
@@ -470,7 +470,7 @@ test('SHOPPING_COLLECTIONS displayed in SettingsView matches all Firestore colle
   );
 });
 
-test('AddProductSheet and EditEntryModal both share multi-select LocationChipsSelector', () => {
+test('AddProductSheet and EditEntryModal both share LocationChipsSelector with occupied-location guards', () => {
   for (const relPath of [
     'src/features/shopping/components/AddProductSheet.tsx',
     'src/features/shopping/components/EditEntryModal.tsx',
@@ -479,6 +479,10 @@ test('AddProductSheet and EditEntryModal both share multi-select LocationChipsSe
     assert.ok(
       content.includes('<LocationChipsSelector'),
       `${relPath} must use the shared multi-select LocationChipsSelector component`
+    );
+    assert.ok(
+      content.includes('occupiedListIds=') && content.includes('onOccupiedClick='),
+      `${relPath} must dim and guard already-occupied locations via occupiedListIds and onOccupiedClick`
     );
   }
 });

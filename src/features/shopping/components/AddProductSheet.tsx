@@ -1,16 +1,19 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Plus, Search, ShoppingCart, Star, X } from 'lucide-react';
+import { MessageSquareText, Plus, Search, ShoppingCart, Star, X } from 'lucide-react';
 import { useEscapeKey } from '../../../core/hooks/useEscapeKey';
 import { FIELD_LIMITS, type CatalogProduct } from '../types/shopping';
 import { useShoppingStore } from '../store/useShoppingStore';
 import {
   compareAlphaEs,
   normalizeProductName,
+  sanitizeComment,
   sanitizeQuantity,
 } from '../utils/normalize';
 import { HistoryQuickPickList } from './HistoryQuickPickList';
 import { LocationChipsSelector } from './LocationChipsSelector';
 import { QuantityStepper } from './QuantityStepper';
+
+const EMPTY_OCCUPIED_SET: ReadonlySet<string> = new Set();
 
 interface AddProductSheetProps {
   open: boolean;
@@ -41,8 +44,10 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
 
   const [queryText, setQueryText] = useState('');
   const [quantity, setQuantity] = useState('1');
+  const [comment, setComment] = useState('');
   const [isFavorite, setIsFavorite] = useState(false);
   const [selectedListIds, setSelectedListIds] = useState<string[]>([]);
+  const [occupiedNotice, setOccupiedNotice] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const qtyInputRef = useRef<HTMLInputElement>(null);
@@ -64,6 +69,8 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
         syncedMatchIdRef.current = null;
       }
       setQuantity('1');
+      setComment('');
+      setOccupiedNotice(null);
 
       if (defaultListId && lists.some((l) => l.id === defaultListId)) {
         setSelectedListIds([defaultListId]);
@@ -99,6 +106,7 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
     }
     if (!open) {
       wasOpenRef.current = false;
+      setOccupiedNotice(null);
     }
   }, [open, defaultListId, initialProduct, initialQuery, lists, lastAddListIds]);
 
@@ -126,6 +134,7 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
 
   // Keep favorite toggle synced with exact catalog match and reset when leaving a match
   useEffect(() => {
+    setOccupiedNotice(null);
     if (exactCatalogMatch) {
       syncedMatchIdRef.current = exactCatalogMatch.id;
       setIsFavorite(exactCatalogMatch.isFavorite);
@@ -155,7 +164,7 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
     });
   }, [products, normalizedQuery, historySortMode]);
 
-  // Lookup which products are already pending in ALL selected lists
+  // Lookup which locations already have each product pending
   const entryMapByProduct = useMemo(() => {
     const map = new Map<string, Set<string>>();
     for (const e of entries) {
@@ -169,26 +178,52 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
     return map;
   }, [entries]);
 
+  // Locations where the currently typed/matched product ALREADY exists (dimmed & locked)
+  const occupiedListIds = useMemo<ReadonlySet<string>>(() => {
+    if (!exactCatalogMatch) return EMPTY_OCCUPIED_SET;
+    return entryMapByProduct.get(exactCatalogMatch.id) ?? EMPTY_OCCUPIED_SET;
+  }, [exactCatalogMatch, entryMapByProduct]);
+
+  // Non-destructive effective selection: temporarily excludes occupied locations
+  // for the matched product, automatically restoring them if the user clears the query.
+  const effectiveSelectedListIds = useMemo(
+    () => selectedListIds.filter((id) => !occupiedListIds.has(id)),
+    [selectedListIds, occupiedListIds]
+  );
+
   if (!open) return null;
+
+  const allLocationsOccupied =
+    lists.length > 0 &&
+    occupiedListIds.size > 0 &&
+    lists.every((l) => occupiedListIds.has(l.id));
 
   // Toggle destination chip locally; persist globally ONLY when pressing Añadir
   const toggleLocationChip = (listId: string) => {
+    if (occupiedListIds.has(listId)) return;
+    setOccupiedNotice(null);
     setSelectedListIds((prev) =>
       prev.includes(listId) ? prev.filter((id) => id !== listId) : [...prev, listId]
     );
   };
 
+  const handleOccupiedChipClick = (listId: string) => {
+    const locName = lists.find((l) => l.id === listId)?.name ?? 'esa ubicación';
+    setOccupiedNotice(`Ya existe en ${locName}. Para editarlo allí, ábrelo desde ${locName}.`);
+  };
+
   const handleSubmitForm = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!queryText.trim() || selectedListIds.length === 0) return;
+    if (!queryText.trim() || effectiveSelectedListIds.length === 0) return;
     setSubmitting(true);
     try {
-      saveLastAddListIds(selectedListIds);
+      saveLastAddListIds(effectiveSelectedListIds);
       const res = await addProductToLists({
         name: queryText,
         existingProductId: exactCatalogMatch?.id,
-        listIds: selectedListIds,
+        listIds: effectiveSelectedListIds,
         quantity: sanitizeQuantity(quantity),
+        comment: sanitizeComment(comment),
         isFavorite,
       });
       if (res.ok) {
@@ -197,7 +232,9 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
         } else {
           setQueryText('');
           setQuantity('1');
+          setComment('');
           setIsFavorite(false);
+          setOccupiedNotice(null);
           inputRef.current?.focus();
         }
       }
@@ -207,15 +244,33 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
   };
 
   const handleQuickAddHistoryItem = async (product: CatalogProduct) => {
-    if (selectedListIds.length === 0) return;
-    saveLastAddListIds(selectedListIds);
-    await addProductToLists({
+    const activeForProduct = entryMapByProduct.get(product.id);
+    const availableTargetIds = effectiveSelectedListIds.filter(
+      (id) => !activeForProduct?.has(id)
+    );
+    if (availableTargetIds.length === 0) return;
+
+    saveLastAddListIds(availableTargetIds);
+    const cleanedComment = sanitizeComment(comment);
+    const res = await addProductToLists({
       name: product.name,
       existingProductId: product.id,
-      listIds: selectedListIds,
+      listIds: availableTargetIds,
       quantity: sanitizeQuantity(quantity),
+      comment: cleanedComment,
     });
+    if (res.ok && cleanedComment) {
+      setComment('');
+    }
   };
+
+  const statusNotice = occupiedNotice
+    ? occupiedNotice
+    : allLocationsOccupied
+      ? 'Ya está en todas tus ubicaciones. Edítalo desde la lista correspondiente.'
+      : lists.length > 0 && effectiveSelectedListIds.length === 0
+        ? 'Elige al menos una ubicación'
+        : null;
 
   return (
     <div
@@ -266,7 +321,7 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
         {/* Compact Form Block */}
         <form
           onSubmit={handleSubmitForm}
-          className="p-3.5 space-y-2.5 border-b border-slate-200 shrink-0"
+          className="p-3 space-y-2 border-b border-slate-200 shrink-0"
         >
           {/* Product + Compact Quantity (- / +) on one row */}
           <div className="space-y-1.5">
@@ -295,6 +350,7 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
                       type="button"
                       onClick={() => {
                         setQueryText('');
+                        setOccupiedNotice(null);
                         inputRef.current?.focus();
                       }}
                       aria-label="Limpiar búsqueda"
@@ -322,9 +378,30 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
               </div>
             </div>
 
-            <p className="text-[11px] text-slate-400">
-              En cantidad también puedes escribir texto (ej. 500 g, 2 litros).
-            </p>
+            {/* Ultra-compact per-location comment input */}
+            <div className="relative">
+              <MessageSquareText className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                id="add-entry-comment"
+                type="text"
+                maxLength={FIELD_LIMITS.COMMENT_MAX}
+                value={comment}
+                onChange={(e) => setComment(e.target.value)}
+                aria-label="Comentarios"
+                placeholder="Comentarios (ej. 25% dto., oferta hasta fin de mes)"
+                className="w-full h-8 pl-8 pr-7 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-700 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-accent-500 focus:bg-white transition"
+              />
+              {comment && (
+                <button
+                  type="button"
+                  onClick={() => setComment('')}
+                  aria-label="Limpiar comentario"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Combined Locations & Action Row: UBIC. + scrollable chips on left, Añadir on right */}
@@ -332,27 +409,29 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
             <div className="flex items-center gap-2 min-w-0">
               <LocationChipsSelector
                 lists={lists}
-                selectedListIds={selectedListIds}
+                selectedListIds={effectiveSelectedListIds}
+                occupiedListIds={occupiedListIds}
                 onToggle={toggleLocationChip}
+                onOccupiedClick={handleOccupiedChipClick}
               />
 
               <span className="h-5 w-px bg-slate-200 shrink-0" aria-hidden="true" />
 
               <button
                 type="submit"
-                disabled={submitting || !queryText.trim() || selectedListIds.length === 0}
+                disabled={submitting || !queryText.trim() || effectiveSelectedListIds.length === 0}
                 className="px-3.5 py-1.5 rounded-lg bg-accent-600 hover:bg-accent-500 disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-bold flex items-center justify-center space-x-1 shadow-xs transition cursor-pointer whitespace-nowrap shrink-0"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>
-                  {selectedListIds.length > 1 ? `Añadir (${selectedListIds.length})` : 'Añadir'}
+                  {effectiveSelectedListIds.length > 1
+                    ? `Añadir (${effectiveSelectedListIds.length})`
+                    : 'Añadir'}
                 </span>
               </button>
             </div>
-            {lists.length > 0 && selectedListIds.length === 0 && (
-              <p className="text-[11px] font-semibold text-amber-600">
-                Elige al menos una ubicación
-              </p>
+            {statusNotice && (
+              <p className="text-[11px] font-semibold text-amber-600">{statusNotice}</p>
             )}
           </div>
         </form>
@@ -363,7 +442,7 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
           totalCatalogCount={products.length}
           lists={lists}
           entryMapByProduct={entryMapByProduct}
-          selectedListIds={selectedListIds}
+          selectedListIds={effectiveSelectedListIds}
           historySort={historySortMode}
           onHistorySortChange={(next) => {
             setHistorySortMode(next);
@@ -371,6 +450,7 @@ export const AddProductSheet: React.FC<AddProductSheetProps> = ({
           onSelectProductName={(prod) => {
             setQueryText(prod.name);
             setIsFavorite(prod.isFavorite);
+            setOccupiedNotice(null);
             inputRef.current?.focus();
           }}
           onToggleFavorite={(productId) => void toggleFavorite(productId)}

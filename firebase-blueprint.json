@@ -141,6 +141,12 @@
           "maxLength": 40,
           "description": "Flexible text quantity (default '1', or e.g. '2', '500g', '2 litros')."
         },
+        "comment": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 160,
+          "description": "Per-location entry comment (e.g. '25% de descuento', 'Oferta hasta fin de mes'; empty string when none)."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -152,7 +158,7 @@
           "description": "Server timestamp when the entry was last modified."
         }
       },
-      "required": ["id", "ownerId", "listId", "productId", "quantity", "createdAt", "updatedAt"]
+      "required": ["id", "ownerId", "listId", "productId", "quantity", "comment", "createdAt", "updatedAt"]
     },
     "UserSettings": {
       "title": "UserSettings",

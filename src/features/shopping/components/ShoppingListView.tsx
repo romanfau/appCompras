@@ -203,6 +203,15 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
                           </span>
                         )}
                       </span>
+                      {entry.comment && (
+                        <p
+                          className={`mt-0.5 text-[11px] leading-snug break-words ${
+                            isChecking ? 'line-through text-slate-400' : 'text-slate-500'
+                          }`}
+                        >
+                          {entry.comment}
+                        </p>
+                      )}
                     </div>
 
                     {/* In "Todo" view, show clickable location badge */}
@@ -248,7 +257,7 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
                       type="button"
                       onClick={() => onSelectEntry(item)}
                       aria-label={`Editar ${product.name}`}
-                      title="Editar producto y cantidad"
+                      title="Editar producto, cantidad y comentario"
                       className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
                     >
                       <Pencil className="w-3.5 h-3.5" />

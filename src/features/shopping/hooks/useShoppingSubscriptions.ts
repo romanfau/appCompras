@@ -25,7 +25,12 @@ import type {
   UserSettings,
   UserSettingsSnapshotMeta,
 } from '../types/shopping';
-import { normalizeProductName, sanitizeHexColor, sanitizeQuantity } from '../utils/normalize';
+import {
+  normalizeProductName,
+  sanitizeComment,
+  sanitizeHexColor,
+  sanitizeQuantity,
+} from '../utils/normalize';
 import {
   buildDefaultUserSettings,
   EMPTY_SETTINGS_META,
@@ -241,6 +246,7 @@ export function useShoppingSubscriptions({
             listId: String(data.listId ?? ''),
             productId: String(data.productId ?? ''),
             quantity: sanitizeQuantity(String(data.quantity ?? '1')),
+            comment: sanitizeComment(typeof data.comment === 'string' ? data.comment : ''),
             createdAt,
             updatedAt,
           };

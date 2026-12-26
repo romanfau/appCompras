@@ -1,28 +1,30 @@
 import type { ListEntry, ShoppingList } from '../types/shopping';
-import { makeEntryId, sanitizeQuantity } from './normalize';
+import { makeEntryId, sanitizeComment, sanitizeQuantity } from './normalize';
 
 export interface EntryLocationsPlan {
   valid: boolean;
   hasWrites: boolean;
-  toCreate: Array<{ entryId: string; listId: string; quantity: string }>;
-  toUpdate: Array<{ entryId: string; listId: string; quantity: string }>;
+  toCreate: Array<{ entryId: string; listId: string; quantity: string; comment: string }>;
+  toUpdate: Array<{ entryId: string; listId: string; quantity: string; comment: string }>;
   toDelete: Array<{ entryId: string; listId: string }>;
   addedListIds: string[];
   removedListIds: string[];
 }
 
 /**
- * Pure diff planner for updating an active product entry's quantity and multi-location
- * assignment in a single atomic Firestore batch.
+ * Pure diff planner for editing an active product entry (`sourceEntry`) from its
+ * current location: supports editing in place, duplicating to free locations,
+ * and/or moving to one or more free locations in a single atomic Firestore batch.
  *
- * Rules preserved:
- * - At least one valid real location must remain selected (`valid === false` otherwise).
- * - Removing unselected locations deletes their entries.
- * - Newly selected locations get created with `quantity`.
- * - The entry being edited updates its `quantity` if changed.
- * - Other already-existing locations keep their own independent quantities untouched,
- *   unless the origin entry was removed and only one existing target location remains
- *   with a modified quantity.
+ * Strict isolation guarantees:
+ * - Other locations where this product ALREADY exists (`e.id !== sourceEntry.id`)
+ *   are NEVER modified and NEVER deleted from this dialog — each location owns
+ *   its own independent quantity & comment and must be edited from that location.
+ * - Any target list ID that is already occupied by another entry is ignored.
+ * - At least one valid target location (source and/or free locations) must remain
+ *   selected (`valid === false` otherwise).
+ * - Unselecting `sourceEntry.listId` deletes `sourceEntry` (move semantics) while
+ *   creating copies with `quantity` and `comment` in the newly selected free lists.
  */
 export function planEntryLocationsUpdate(params: {
   sourceEntry: ListEntry;
@@ -30,10 +32,17 @@ export function planEntryLocationsUpdate(params: {
   lists: readonly ShoppingList[];
   targetListIds: readonly string[];
   rawQuantity: string;
+  rawComment?: string;
 }): EntryLocationsPlan {
-  const { sourceEntry, productEntries, lists, targetListIds, rawQuantity } = params;
+  const { sourceEntry, productEntries, lists, targetListIds, rawQuantity, rawComment } = params;
   const listIdSet = new Set(lists.map((l) => l.id));
-  const validTargetIds = Array.from(new Set(targetListIds.filter((id) => listIdSet.has(id))));
+  const otherOccupiedIds = new Set(
+    productEntries.filter((e) => e.id !== sourceEntry.id).map((e) => e.listId)
+  );
+
+  const validTargetIds = Array.from(
+    new Set(targetListIds.filter((id) => listIdSet.has(id) && !otherOccupiedIds.has(id)))
+  );
 
   if (validTargetIds.length === 0) {
     return {
@@ -48,43 +57,39 @@ export function planEntryLocationsUpdate(params: {
   }
 
   const quantity = sanitizeQuantity(rawQuantity);
+  const comment = sanitizeComment(rawComment ?? sourceEntry.comment);
   const targetSet = new Set(validTargetIds);
-  const currentByListId = new Map(productEntries.map((e) => [e.listId, e]));
 
   const toDelete: Array<{ entryId: string; listId: string }> = [];
-  const toCreate: Array<{ entryId: string; listId: string; quantity: string }> = [];
-  const toUpdate: Array<{ entryId: string; listId: string; quantity: string }> = [];
+  const toCreate: Array<{ entryId: string; listId: string; quantity: string; comment: string }> = [];
+  const toUpdate: Array<{ entryId: string; listId: string; quantity: string; comment: string }> = [];
   const addedListIds: string[] = [];
   const removedListIds: string[] = [];
 
-  for (const existing of productEntries) {
-    if (!targetSet.has(existing.listId)) {
-      toDelete.push({ entryId: existing.id, listId: existing.listId });
-      removedListIds.push(existing.listId);
-    }
+  if (!targetSet.has(sourceEntry.listId)) {
+    toDelete.push({ entryId: sourceEntry.id, listId: sourceEntry.listId });
+    removedListIds.push(sourceEntry.listId);
+  } else if (
+    sourceEntry.quantity !== quantity ||
+    sanitizeComment(sourceEntry.comment) !== comment
+  ) {
+    toUpdate.push({
+      entryId: sourceEntry.id,
+      listId: sourceEntry.listId,
+      quantity,
+      comment,
+    });
   }
 
-  const sourceKept = targetSet.has(sourceEntry.listId);
-  const quantityChangedFromSource = quantity !== sourceEntry.quantity;
-
   for (const listId of validTargetIds) {
-    const existing = currentByListId.get(listId);
-    if (!existing) {
-      toCreate.push({
-        entryId: makeEntryId(listId, sourceEntry.productId),
-        listId,
-        quantity,
-      });
-      addedListIds.push(listId);
-    } else if (existing.id === sourceEntry.id) {
-      if (existing.quantity !== quantity) {
-        toUpdate.push({ entryId: existing.id, listId, quantity });
-      }
-    } else if (!sourceKept && validTargetIds.length === 1 && quantityChangedFromSource) {
-      if (existing.quantity !== quantity) {
-        toUpdate.push({ entryId: existing.id, listId, quantity });
-      }
-    }
+    if (listId === sourceEntry.listId) continue;
+    toCreate.push({
+      entryId: makeEntryId(listId, sourceEntry.productId),
+      listId,
+      quantity,
+      comment,
+    });
+    addedListIds.push(listId);
   }
 
   return {

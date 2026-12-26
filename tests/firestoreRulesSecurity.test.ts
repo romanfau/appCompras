@@ -140,6 +140,15 @@ test('appCompras_entries enforces cross-collection referential integrity and own
     ),
     'Entry creation must verify target product belongs to request.auth.uid'
   );
+  assert.ok(
+    entriesBlock.includes("incoming().diff(existing()).affectedKeys().hasOnly(['quantity', 'comment', 'updatedAt'])"),
+    'Entry update must allow updating quantity and/or comment only'
+  );
+  const entryValidator = extractBlock(/function\s+isValidEntry\([^)]*\)\s*\{/);
+  assert.ok(
+    entryValidator.includes('data.comment is string && data.comment.size() <= 160'),
+    'isValidEntry must bound comment string length to 160 chars'
+  );
 });
 
 test('appCompras_settings validates all 4 required preference fields securely and allows legacy backfill migration', () => {

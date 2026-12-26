@@ -37,7 +37,9 @@ export function selectVisibleEntries(params: {
     if (normFilter) {
       const matchesProd = product.normalizedName.includes(normFilter);
       const matchesList = normalizeProductName(list.name).includes(normFilter);
-      if (!matchesProd && !matchesList) continue;
+      const matchesComment =
+        Boolean(entry.comment) && normalizeProductName(entry.comment).includes(normFilter);
+      if (!matchesProd && !matchesList && !matchesComment) continue;
     }
 
     result.push({ entry, product, list });
@@ -76,11 +78,15 @@ export function formatShoppingListAsText(params: {
   const trimmedFilter = searchFilter?.trim() ?? '';
   const filterSuffix = trimmedFilter ? ` · "${trimmedFilter}"` : '';
 
+  const formatLine = (item: EnrichedEntry): string => {
+    const base = `- ${formatProductDisplay(item.product.name, item.entry.quantity).fullLabel}`;
+    const comment = item.entry.comment?.trim();
+    return comment ? `${base} — ${comment}` : base;
+  };
+
   if (activeList) {
     const header = `${activeList.name} (${items.length}${filterSuffix})`;
-    const lines = items.map(
-      (item) => `- ${formatProductDisplay(item.product.name, item.entry.quantity).fullLabel}`
-    );
+    const lines = items.map(formatLine);
     return [header, ...lines].join('\n');
   }
 
@@ -98,9 +104,7 @@ export function formatShoppingListAsText(params: {
   for (const loc of lists) {
     const bucket = grouped.get(loc.id);
     if (!bucket || bucket.length === 0) continue;
-    const lines = bucket.map(
-      (item) => `- ${formatProductDisplay(item.product.name, item.entry.quantity).fullLabel}`
-    );
+    const lines = bucket.map(formatLine);
     sections.push([`${loc.name} (${bucket.length})`, ...lines].join('\n'));
   }
 

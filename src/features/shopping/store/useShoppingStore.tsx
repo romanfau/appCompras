@@ -45,6 +45,7 @@ import {
   makeEntryId,
   makeSafeId,
   normalizeProductName,
+  sanitizeComment,
   sanitizeHexColor,
   sanitizeName,
   sanitizeQuantity,
@@ -57,6 +58,7 @@ export interface AddProductInput {
   existingProductId?: string;
   listIds: string[];
   quantity?: string;
+  comment?: string;
   isFavorite?: boolean;
 }
 
@@ -74,6 +76,7 @@ interface ShoppingContextValue {
     entryId: string;
     targetListIds: readonly string[];
     quantity: string;
+    comment?: string;
   }) => Promise<boolean>;
   toggleFavorite: (productId: string) => Promise<void>;
   renameProduct: (productId: string, newName: string) => Promise<boolean>;
@@ -469,6 +472,7 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
 
       const quantity = sanitizeQuantity(input.quantity);
+      const comment = sanitizeComment(input.comment);
 
       const existingProduct =
         (input.existingProductId
@@ -479,9 +483,7 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const resolvedProductName = existingProduct?.name ?? cleanedName;
 
       const toCreateListIds: string[] = [];
-      const toUpdateEntries: ListEntry[] = [];
       const alreadySameListNames: string[] = [];
-      const updatedListNames: string[] = [];
       const addedListNames: string[] = [];
 
       for (const listId of validListIds) {
@@ -490,16 +492,8 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           (e) => e.listId === listId && e.productId === resolvedProductId
         );
         if (existingEntry) {
-          if (
-            existingEntry.quantity !== quantity &&
-            input.quantity !== undefined &&
-            input.quantity.trim() !== ''
-          ) {
-            toUpdateEntries.push(existingEntry);
-            updatedListNames.push(listName);
-          } else {
-            alreadySameListNames.push(listName);
-          }
+          // Never overwrite an existing location's independent quantity/comment from Add
+          alreadySameListNames.push(listName);
         } else {
           toCreateListIds.push(listId);
           addedListNames.push(listName);
@@ -540,15 +534,8 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           listId,
           productId: resolvedProductId,
           quantity,
+          comment,
           createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-        hasWrites = true;
-      }
-
-      for (const existingEntry of toUpdateEntries) {
-        batch.update(doc(db, SHOPPING_COLLECTIONS.ENTRIES, existingEntry.id), {
-          quantity,
           updatedAt: serverTimestamp(),
         });
         hasWrites = true;
@@ -563,19 +550,10 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         );
       }
 
-      if (
-        addedListNames.length > 0 &&
-        updatedListNames.length === 0 &&
-        alreadySameListNames.length === 0
-      ) {
+      if (addedListNames.length > 0 && alreadySameListNames.length === 0) {
         pushToast({
           message: `"${resolvedProductName}" añadido a ${addedListNames.join(', ')}.`,
           tone: 'success',
-        });
-      } else if (addedListNames.length === 0 && updatedListNames.length > 0) {
-        pushToast({
-          message: `"${resolvedProductName}" ya estaba en ${updatedListNames.join(', ')} — cantidad actualizada a ${quantity}.`,
-          tone: 'neutral',
         });
       } else if (addedListNames.length === 0 && alreadySameListNames.length > 0) {
         pushToast({
@@ -585,7 +563,6 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       } else {
         const parts: string[] = [];
         if (addedListNames.length > 0) parts.push(`añadido a ${addedListNames.join(', ')}`);
-        if (updatedListNames.length > 0) parts.push(`actualizado en ${updatedListNames.join(', ')}`);
         if (alreadySameListNames.length > 0) parts.push(`ya en ${alreadySameListNames.join(', ')}`);
         pushToast({ message: `"${resolvedProductName}": ${parts.join(' · ')}.`, tone: 'neutral' });
       }
@@ -605,6 +582,7 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         listId: snapshotEntry.listId,
         productId: snapshotEntry.productId,
         quantity: sanitizeQuantity(snapshotEntry.quantity),
+        comment: sanitizeComment(snapshotEntry.comment),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
@@ -668,6 +646,7 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       entryId: string;
       targetListIds: readonly string[];
       quantity: string;
+      comment?: string;
     }): Promise<boolean> => {
       if (!user || !db) return false;
       const sourceEntry = entries.find((e) => e.id === params.entryId);
@@ -680,6 +659,7 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         lists,
         targetListIds: params.targetListIds,
         rawQuantity: params.quantity,
+        rawComment: params.comment,
       });
 
       if (!plan.valid) {
@@ -699,6 +679,7 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       for (const upd of plan.toUpdate) {
         batch.update(doc(db, SHOPPING_COLLECTIONS.ENTRIES, upd.entryId), {
           quantity: upd.quantity,
+          comment: upd.comment,
           updatedAt: serverTimestamp(),
         });
       }
@@ -709,6 +690,7 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           listId: crt.listId,
           productId: sourceEntry.productId,
           quantity: crt.quantity,
+          comment: crt.comment,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
@@ -740,6 +722,11 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         pushToast({
           message: `"${productName}" quitado de ${removedNames.join(', ')}.`,
           tone: 'neutral',
+        });
+      } else if (addedNames.length > 1 && removedNames.length === 1) {
+        pushToast({
+          message: `"${productName}" movido de ${removedNames[0]} a ${addedNames.join(', ')}.`,
+          tone: 'success',
         });
       } else if (addedNames.length > 0 && removedNames.length > 0) {
         pushToast({

@@ -16,6 +16,7 @@ import {
   makeEntryId,
   makeSafeId,
   normalizeProductName,
+  sanitizeComment,
   sanitizeHexColor,
   sanitizeName,
   sanitizeQuantity,
@@ -57,6 +58,7 @@ export function buildBackupJson(params: {
       listId: e.listId,
       productId: e.productId,
       quantity: e.quantity,
+      comment: sanitizeComment(e.comment),
       createdAt: e.createdAt,
       updatedAt: e.updatedAt,
     })),
@@ -117,7 +119,9 @@ export function parseAndSanitizeBackupJson(params: {
     seenListNames.add(norm);
     const existingList = existingLists.find((l) => normalizeProductName(l.name) === norm);
     const newId = existingList ? existingList.id : makeSafeId('lst', uid);
-    listIdMap.set(String(rawList.id), newId);
+    if (rawList.id !== undefined && rawList.id !== null) {
+      listIdMap.set(String(rawList.id), newId);
+    }
     importedLists.push({
       id: newId,
       ownerId: uid,
@@ -148,7 +152,9 @@ export function parseAndSanitizeBackupJson(params: {
     seenProductNorms.add(norm);
     const existingProd = existingProducts.find((p) => p.normalizedName === norm);
     const newId = existingProd ? existingProd.id : makeSafeId('prd', uid);
-    productIdMap.set(String(rawProd.id), newId);
+    if (rawProd.id !== undefined && rawProd.id !== null) {
+      productIdMap.set(String(rawProd.id), newId);
+    }
     importedProducts.push({
       id: newId,
       ownerId: uid,
@@ -173,6 +179,7 @@ export function parseAndSanitizeBackupJson(params: {
   envelope.sections.entries.forEach((item) => {
     if (!item || typeof item !== 'object') return;
     const rawEntry = item as Record<string, unknown>;
+    if (rawEntry.listId == null || rawEntry.productId == null) return;
     const mappedListId = listIdMap.get(String(rawEntry.listId));
     const mappedProductId = productIdMap.get(String(rawEntry.productId));
     if (!mappedListId || !mappedProductId) return;
@@ -185,6 +192,7 @@ export function parseAndSanitizeBackupJson(params: {
       listId: mappedListId,
       productId: mappedProductId,
       quantity: sanitizeQuantity(String(rawEntry.quantity ?? '1')),
+      comment: sanitizeComment(typeof rawEntry.comment === 'string' ? rawEntry.comment : ''),
       createdAt:
         typeof rawEntry.createdAt === 'number' && Number.isFinite(rawEntry.createdAt)
           ? rawEntry.createdAt
