@@ -202,17 +202,29 @@ test('PWA manifest.name stays stable without version numbers to preserve desktop
   );
 });
 
-test('metadata.json name and description stay synchronized with app.identity.json', () => {
-  const identity = readJson<{ appName: string; description: string }>('app.identity.json');
+test('metadata.json and index.html stay synchronized with app.identity.json', () => {
+  const identity = readJson<{ appName: string; titleSubtitle: string; description: string }>(
+    'app.identity.json'
+  );
   const metadata = readJson<{ name: string; description: string }>('metadata.json');
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const expectedTitle = `${identity.appName} — ${identity.titleSubtitle}`;
 
   assert.equal(metadata.name, identity.appName);
   assert.equal(metadata.description, identity.description);
+  assert.ok(
+    html.includes(`<title>${expectedTitle}</title>`),
+    `index.html <title> must match "${expectedTitle}"`
+  );
+  assert.ok(
+    html.includes(`<meta property="og:title" content="${expectedTitle}" />`),
+    `index.html og:title must match "${expectedTitle}"`
+  );
 });
 
 test('src/core/ contains zero hardcoded app-specific identifiers or domain wording', () => {
   const coreFiles = listFilesRecursive(path.join(ROOT, 'src/core'));
-  const forbiddenPattern = /appCompras|dbcompras|romanfau|nodal-world|appDespensa|tus listas|lista de la compra/i;
+  const forbiddenPattern = /appCompras|dbcompras|romanfau|nodal-world|appDespensa|tus listas|listas? de (la )?compra/i;
   const violations: string[] = [];
 
   for (const file of coreFiles) {

@@ -5,7 +5,7 @@
 > 1. **Replicar `appCompras` íntegramente** (usando las Partes I, II y III).
 > 2. **Construir una aplicación nueva con otro dominio** manteniendo exactamente la misma arquitectura en dos capas, estilo visual, motor PWA offline-first, seguridad Firebase, pruebas automáticas y lecciones aprendidas: conserva la **Parte I** y la **Parte III**, y sustituye únicamente la **Parte II** definiendo el nuevo dominio con la misma estructura.
 >
-> **Estado de referencia**: `appCompras v1.4.0` · **Mantenimiento**: actualizar la Parte III cada vez que se descubra o resuelva un fallo relevante para evitar repetirlo en futuras apps.
+> **Estado de referencia**: `appCompras v1.4.1` · **Mantenimiento**: actualizar la Parte III cada vez que se descubra o resuelva un fallo relevante para evitar repetirlo en futuras apps.
 
 ---
 
@@ -197,7 +197,7 @@ Toda app derivada debe mantener tres niveles de tests rápidos en Node (`tsx --t
 
 ## 1. Objetivo de la Aplicación
 
-**`appCompras`** es una PWA privada *mobile-first* para gestionar la lista de la compra del hogar organizada por **ubicaciones/tiendas reales** (como *SanAgus*, *Sejas*, *Mercado* o *Farmacia*), manteniendo una **memoria persistente de productos** (catálogo, historial de últimas compras y favoritos) que permite añadir o reponer artículos en segundos y usar la app sin cobertura dentro de los comercios.
+**`appCompras`** es una PWA privada *mobile-first* para gestionar las listas de compra del hogar organizadas por **ubicaciones/tiendas reales** (como *SanAgus*, *Sejas*, *Mercado* o *Farmacia*), manteniendo una **memoria persistente de productos** (catálogo, historial de últimas compras y favoritos) que permite añadir o reponer artículos en segundos y usar la app sin cobertura dentro de los comercios.
 
 ## 2. Entidades y Colecciones Firestore
 
@@ -276,7 +276,7 @@ User (Firebase Auth uid) 1 ──────── 1 UserSettings (appCompras_s
 
 ## 5. Vistas y Flujos Principales
 
-- **Subcabecera fija unificada (`ShoppingSubHeader`) y navegación por deslizamiento**: pegada bajo la cabecera oscura; reúne los chips de `Todo` (con contador total), cada ubicación real con su color y contador propio, `Favoritos` (con contador), buscador instantáneo, selector de orden independiente por vista (sincronizado en la nube), botón para copiar la lista visible como texto plano (agrupada por tienda en `Todo` o directa en cada ubicación) y botón principal `+ Añadir` en escritorio. En móvil permite deslizar horizontalmente entre chips hasta `Configuración` (deteniéndose en los extremos y centrando el chip activo).
+- **Subcabecera fija unificada (`ShoppingSubHeader`) y navegación por deslizamiento**: pegada bajo la cabecera oscura; reúne los chips de `Todo` (activo en blanco con borde oscuro marcado y contador negro para no chocar con el tema ni con ubicaciones en negro), cada ubicación real con su color relleno y contador propio, `Favoritos` (con contador), buscador instantáneo, selector de orden independiente por vista (sincronizado en la nube), botón para copiar la lista visible como texto plano (agrupada por tienda en `Todo` o directa en cada ubicación) y botón principal `+ Añadir` en escritorio. En móvil permite deslizar horizontalmente entre chips hasta `Configuración` (deteniéndose en los extremos y centrando el chip activo).
 - **Vista de Lista (`ShoppingListView`) + Panel `Reponer rápido` (`QuickRestockRail`)**: lista directa de productos con borde lateral del color de la tienda, botón circular de tachado, nombre + cantidad condicional (texto no clicable para evitar aperturas accidentales en móvil) y, solo cuando existe, el **comentario específico de esa ubicación** debajo del nombre en texto pequeño discreto (`text-[11px] text-slate-500`, idéntico al subtítulo de Favoritos; sin ocupar espacio si está vacío), etiqueta clicable de tienda en `Todo`, estrella de favorito y botón editar. El buscador instantáneo filtra por nombre, ubicación y comentario, y la copia como texto incluye el comentario si existe. Si el filtro no tiene coincidencias, `Añadir "<término>"` abre `AddProductSheet` con el texto precargado. En escritorio (`xl`) incluye panel lateral fijo (`sticky top-28`) con los últimos 8 productos tachados (reposición a 1 toque en una ubicación; apertura precargada en `Todo`).
 - **Vista `Favoritos` (`FavoritesView`)**: mismo layout directo, mostrando cada favorito con su estrella, fecha explícita con año (`formatShortDateEs`), indicador de ubicaciones pendientes (`PendingLocationsText`) y botón `+ Añadir` precargado.
 - **Hoja `Añadir producto` (`AddProductSheet` + `HistoryQuickPickList`)**: anclada arriba en móvil sin autoenfoque táctil para mostrar de inmediato el historial; soporta precarga por `CatalogProduct` o texto libre (`initialQuery`); fila compacta `Producto` + `QuantityStepper` (`104 px` móvil / `124 px` escritorio) seguida de una línea compacta de `Comentarios` (`h-8`, por producto y ubicación), estrella `Favorito` y `X` en cabecera oscura (sin botón `Cancelar`); barra inferior con `LocationChipsSelector` (`UBIC.`) + botón `Añadir` / `Añadir (N)` fijo a la derecha (guardando `lastAddListIds` solo al pulsar `Añadir`). Cuando el nombre coincide con un producto ya pendiente en alguna ubicación, esos chips se atenúan automáticamente y muestran el aviso inline al tocarlos (restaurando la selección previa al limpiar la búsqueda); el historial filtrable usa orden sincronizado, botones rápidos `+ Añadir` en el color de acento del tema (deshabilitados como `En lista` si ya está en todas las seleccionadas) y `addProductToLists` nunca sobrescribe entradas existentes.
@@ -295,7 +295,7 @@ User (Firebase Auth uid) 1 ──────── 1 UserSettings (appCompras_s
 | `types/shopping.ts` | Tipos de dominio (`UserSettings`, `UserSettingsSnapshotMeta`, `PersistedView`, `SortPrefsMap`), `FIELD_LIMITS`, `DEFAULT_LOCATIONS`, paleta `LOCATION_COLORS` sincronizada con `ACCENT_PRESET_LIST` y `pickNextLocationColor()` con degradación por tonos (> 8 ubicaciones). |
 | `utils/normalize.ts` | Normalización anti-duplicados, sanitizadores, `stepQuantity`, `formatProductDisplay`, `formatShortDateEs`, `formatRelativeTimeEs` y `compareAlphaEs`. |
 | `utils/formatListText.ts` | Selector compartido `selectVisibleEntries` y formateador `formatShoppingListAsText` para copiar listas visibles como texto plano. |
-| `utils/entryLocations.ts` | Planificador puro `planEntryLocationsUpdate` que calcula el diff atómico (`toCreate`/`toUpdate`/`toDelete`) al editar cantidad y ubicaciones múltiples de un producto pendiente. |
+| `utils/entryLocations.ts` | Planificador puro `planEntryLocationsUpdate` que calcula el diff atómico (`toCreate`/`toUpdate`/`toDelete`) al editar cantidad, comentario y duplicar/mover a ubicaciones libres sin modificar ni borrar las demás ubicaciones ocupadas. |
 | `utils/viewPrefs.ts` | Valores por defecto compatibles (`buildDefaultUserSettings`, `normalizeUserSettingsDoc`, `buildCompletePreferenceFields`), sanitizadores acotados para Firestore (`sanitizeLastView`, `sanitizeSortPrefs`, `sanitizeLastAddListIds`), comparadores anti no-op y caché espejo en `localStorage`. |
 | `hooks/useShoppingSubscriptions.ts` | Suscripciones en tiempo real a las 4 colecciones Firestore (normalizando documentos heredados de `settings` con metadatos de backfill), caché IndexedDB, estabilización de timestamps y reintento ante restauración transitoria. |
 | `hooks/useSyncedPreferences.ts` | Sincronización bidireccional de las 4 preferencias estándar (`accentPreset`, `sortPrefs`, `lastAddListIds` y `lastView` solo en arranque) con backfill automático en la primera escritura. |
@@ -314,7 +314,7 @@ User (Firebase Auth uid) 1 ──────── 1 UserSettings (appCompras_s
 | Archivo | Cobertura |
 | --- | --- |
 | `tests/normalize.test.ts` | Normalización de nombres, cantidades, fechas en español y ordenación alfabética. |
-| `tests/entryLocations.test.ts` | Planificación atómica multi-ubicación (añadir, mover, quitar, preservar cantidades independientes y rechazar 0 ubicaciones). |
+| `tests/entryLocations.test.ts` | Planificación atómica de edición en sitio, duplicado/movimiento a ubicaciones libres, aislamiento estricto de ubicaciones ya ocupadas y rechazo de 0 ubicaciones válidas. |
 | `tests/formatListText.test.ts` | Selección de pendientes visibles y exportación a texto plano por tienda o agrupado en `Todo`. |
 | `tests/backupService.test.ts` | Serialización, validación de límites, sanitización de backups JSON y acotación de timestamps. |
 | `tests/viewPrefs.test.ts` | Sanitización, compatibilidad con documentos heredados, backfill completo y puente de tema en la nube. |
@@ -365,6 +365,7 @@ User (Firebase Auth uid) 1 ──────── 1 UserSettings (appCompras_s
 | Desde `Todo`, «Reponer rápido» añadía siempre a la primera ubicación (`SanAgus`) aunque la última usada fuera otra. | Se usaba `activeList ?? lists[0]` como destino silencioso cuando no había ubicación activa. | En una ubicación concreta, reponer a un toque en esa tienda; en vistas agregadas (`Todo`, `Favoritos`), abrir el diálogo precargado con la última ubicación usada. |
 | Fechas relativas (*«Hace 4 días»*) resultaban ambiguas en Catálogo y Favoritos. | Se usaba `formatRelativeTimeEs` en lugar de una fecha calendario explícita. | Usar `formatShortDateEs` (día, mes y año, p. ej. `21 nov 2026`) en listados persistentes de Catálogo y Favoritos. *(Verificado por test).* |
 | La paleta de acento y los colores de ubicaciones divergían y al crear más de 8 ubicaciones se repetían colores. | Se mantenían dos arrays separados y sin variantes de tono. | Derivar `LOCATION_COLORS` directamente de `ACCENT_PRESET_LIST` (8 colores de alto contraste terminando en `black`) con 3 tonos por familia (`Claro`/`Base`/`Oscuro`) y asignación automática en `pickNextLocationColor`. *(Verificado por test).* |
+| Al añadir `black` como tema y color de ubicación, el chip activo `Todo` en negro relleno se confundía con ubicaciones negras. | La vista agregada y las ubicaciones oscuras compartían el mismo estilo de píldora rellena oscura. | Renderizar el chip activo de la vista agregada (`Todo`) en **blanco invertido con borde oscuro marcado y contador negro**, garantizando contraste frente a las 8 píldoras rellenas (incluido `black`) y cualquier tema. |
 
 ## 2. Checklist Operativo para Crear una Nueva App desde esta Plantilla
 

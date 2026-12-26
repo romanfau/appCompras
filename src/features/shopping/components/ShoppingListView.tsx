@@ -111,7 +111,7 @@ export const ShoppingListView: React.FC<ShoppingListViewProps> = ({
                   ? 'Sin coincidencias'
                   : activeList
                     ? `Nada pendiente en ${activeList.name}`
-                    : 'Tu lista de la compra está vacía'}
+                    : 'Tus listas de compra están vacías'}
               </h3>
               <p className="text-xs text-slate-500 max-w-sm mx-auto mt-1 leading-relaxed">
                 {searchFilter

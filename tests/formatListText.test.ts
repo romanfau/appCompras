@@ -181,7 +181,7 @@ test('formatShoppingListAsText groups Todo view by configured location order and
   assert.equal(
     text,
     [
-      'Lista de la compra (3)',
+      'Listas de compra (3)',
       '',
       'SanAgus (2)',
       '- Água mineral',

@@ -97,15 +97,15 @@ export const ShoppingSubHeader: React.FC<ShoppingSubHeaderProps> = ({
             aria-current={activeTab === 'todo' ? 'page' : undefined}
             className={`inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full border text-xs font-semibold shrink-0 transition cursor-pointer ${
               activeTab === 'todo'
-                ? 'bg-slate-900 text-white border-slate-900 shadow-2xs'
-                : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200/70'
+                ? 'bg-white text-slate-900 border-slate-900 ring-1 ring-inset ring-slate-900/80 shadow-xs'
+                : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200/70'
             }`}
           >
             <ListChecks className="w-3.5 h-3.5 shrink-0" />
             <span>Todo</span>
             <span
               className={`px-1.5 rounded-full text-[10px] font-bold tabular-nums ${
-                activeTab === 'todo' ? 'bg-white/20 text-white' : 'bg-white text-slate-600'
+                activeTab === 'todo' ? 'bg-slate-900 text-white' : 'bg-white text-slate-600'
               }`}
             >
               {totalPendingCount}

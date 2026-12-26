@@ -100,7 +100,7 @@ export function formatShoppingListAsText(params: {
     bucket.push(item);
   }
 
-  const sections: string[] = [`Lista de la compra (${items.length}${filterSuffix})`];
+  const sections: string[] = [`Listas de compra (${items.length}${filterSuffix})`];
   for (const loc of lists) {
     const bucket = grouped.get(loc.id);
     if (!bucket || bucket.length === 0) continue;

@@ -47,9 +47,9 @@ function resolveAppVersion(): string {
   try {
     const pkgRaw = fs.readFileSync(path.resolve(ROOT_DIR, 'package.json'), 'utf8');
     const pkg = JSON.parse(pkgRaw) as { version?: string };
-    return pkg.version && pkg.version !== '0.0.0' ? pkg.version : '1.4.0';
+    return pkg.version && pkg.version !== '0.0.0' ? pkg.version : '1.4.1';
   } catch {
-    return '1.4.0';
+    return '1.4.1';
   }
 }
 
@@ -58,7 +58,8 @@ export default defineConfig(({command}) => {
   const appVersion = resolveAppVersion();
   const identity = loadAppIdentity();
   const isDevServe = command === 'serve';
-  const fullTitle = `${identity.appName} — ${identity.titleSubtitle}`;
+  const fullTitle = `${isDevServe ? identity.devAppName : identity.appName} — ${identity.titleSubtitle}`;
+  const appleTitle = isDevServe ? identity.devShortName : identity.shortName;
 
   return {
     base,
@@ -94,7 +95,7 @@ export default defineConfig(({command}) => {
             )
             .replace(
               /<meta name="apple-mobile-web-app-title" content="[^"]*"\s*\/>/i,
-              `<meta name="apple-mobile-web-app-title" content="${escapeHtmlAttr(identity.shortName)}" />`
+              `<meta name="apple-mobile-web-app-title" content="${escapeHtmlAttr(appleTitle)}" />`
             );
         },
       },

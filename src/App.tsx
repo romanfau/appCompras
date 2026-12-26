@@ -292,7 +292,7 @@ const ShoppingWorkspace: React.FC = () => {
         message:
           activeTab === 'list' && activeList
             ? `Lista "${activeList.name}" copiada como texto.`
-            : 'Lista de la compra copiada como texto.',
+            : 'Listas de compra copiadas como texto.',
         tone: 'success',
       });
     } else {
