@@ -229,10 +229,29 @@ const ShoppingWorkspace: React.FC = () => {
     [navigateTo]
   );
 
-  const openSettings = useCallback(
-    () => navigateTo({ tab: 'settings', listId: null }, null),
-    [navigateTo]
-  );
+  const lastNonSettingsDestRef = useRef<NavDestination>({ tab: 'todo', listId: null });
+
+  // Remember the active workspace view so tapping the avatar again from Settings returns to it
+  useEffect(() => {
+    if (activeTab === 'list' && selectedListId) {
+      lastNonSettingsDestRef.current = { tab: 'list', listId: selectedListId };
+    } else if (activeTab === 'todo' || activeTab === 'favorites') {
+      lastNonSettingsDestRef.current = { tab: activeTab, listId: null };
+    }
+  }, [activeTab, selectedListId]);
+
+  const toggleSettings = useCallback(() => {
+    if (activeTab === 'settings') {
+      const prev = lastNonSettingsDestRef.current;
+      if (prev.tab === 'list' && !lists.some((l) => l.id === prev.listId)) {
+        navigateTo({ tab: 'todo', listId: null }, null);
+      } else {
+        navigateTo(prev, null);
+      }
+      return;
+    }
+    navigateTo({ tab: 'settings', listId: null }, null);
+  }, [activeTab, lists, navigateTo]);
 
   // Horizontal touch swipe between views, stopping cleanly at Todo (left) and Settings (right)
   const handleSwipeNext = useCallback(() => {
@@ -327,7 +346,7 @@ const ShoppingWorkspace: React.FC = () => {
     <CoreLayout
       brandIcon={<ShoppingBrandEmblem />}
       onBrandClick={openTodo}
-      onSettingsClick={openSettings}
+      onSettingsClick={toggleSettings}
       isSettingsActive={activeTab === 'settings'}
       mainTouchHandlers={swipeHandlers}
       subHeader={

@@ -167,8 +167,16 @@ export const CoreLayout: React.FC<CoreLayoutProps> = ({
               type="button"
               disabled={authBusy}
               onClick={onSettingsClick}
-              title={`Configuración · ${user.displayName || 'Usuario'} (${user.email || ''})`}
-              aria-label={`Configuración y cuenta de ${user.displayName || user.email || 'usuario'}`}
+              title={
+                isSettingsActive
+                  ? 'Volver a la vista anterior'
+                  : `Configuración · ${user.displayName || 'Usuario'} (${user.email || ''})`
+              }
+              aria-label={
+                isSettingsActive
+                  ? 'Cerrar Configuración y volver a la vista anterior'
+                  : `Configuración y cuenta de ${user.displayName || user.email || 'usuario'}`
+              }
               aria-current={isSettingsActive ? 'page' : undefined}
               className={`flex items-center justify-center p-0.5 rounded-full transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-400 ${
                 isSettingsActive

@@ -1,13 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Check,
+  Cloud,
+  CloudOff,
   Copy,
   LogOut,
   RefreshCw,
   Server,
   UserCircle2,
-  Wifi,
-  WifiOff,
   X,
 } from 'lucide-react';
 import { APP_CONFIG, getAccessModeSummary, getAppBranding } from '../../config/appConfig';
@@ -245,12 +245,12 @@ export const AccountAndSystemCard: React.FC<AccountAndSystemCardProps> = ({
             <dd className="mt-0.5 text-xs sm:text-sm font-bold text-slate-900 inline-flex items-center gap-1.5">
               {isOnline ? (
                 <>
-                  <Wifi className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                  <Cloud className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                   <span>En línea</span>
                 </>
               ) : (
                 <>
-                  <WifiOff className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                  <CloudOff className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                   <span>Sin conexión</span>
                 </>
               )}
