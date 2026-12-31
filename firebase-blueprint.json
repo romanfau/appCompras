@@ -229,9 +229,9 @@
       "schema": { "$ref": "#/entities/ListEntry" },
       "description": "Namespaced active pending items assigning a catalog product to a specific real shopping list."
     },
-    "/appCompras_settings/{userId}": {
+    "/appCompras_config/{userId}": {
       "schema": { "$ref": "#/entities/UserSettings" },
-      "description": "Namespaced per-user app preferences and initialization flags."
+      "description": "Namespaced per-user app configuration, preferences, and initialization flags."
     }
   }
 }

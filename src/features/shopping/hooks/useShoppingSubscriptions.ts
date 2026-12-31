@@ -63,7 +63,7 @@ interface UseShoppingSubscriptionsParams {
 
 /**
  * Manages the 4 real-time Firestore listeners (`lists`, `products`, `entries`,
- * `settings`) with offline IndexedDB cache support, timestamp stabilization
+ * `config`) with offline IndexedDB cache support, timestamp stabilization
  * across optimistic writes, and automatic retry on transient DB restore errors.
  */
 export function useShoppingSubscriptions({
@@ -119,7 +119,7 @@ export function useShoppingSubscriptions({
       collection(firestore, SHOPPING_COLLECTIONS.ENTRIES),
       where('ownerId', '==', uid)
     );
-    const settingsRef = doc(firestore, SHOPPING_COLLECTIONS.SETTINGS, uid);
+    const settingsRef = doc(firestore, SHOPPING_COLLECTIONS.CONFIG, uid);
 
     let retryTimer: number | null = null;
     const scheduleTransientRetry = () => {
@@ -265,7 +265,7 @@ export function useShoppingSubscriptions({
       { includeMetadataChanges: true },
       (snapshot) => {
         setDatabaseRestoring(false);
-        reportSyncMeta('shopping_settings', {
+        reportSyncMeta('shopping_config', {
           hasPendingWrites: snapshot.metadata.hasPendingWrites,
           isFromCache: snapshot.metadata.fromCache,
         });
@@ -282,7 +282,7 @@ export function useShoppingSubscriptions({
         }
       },
       (error) =>
-        handleListenerError(error, OperationType.GET, `${SHOPPING_COLLECTIONS.SETTINGS}/${uid}`)
+        handleListenerError(error, OperationType.GET, `${SHOPPING_COLLECTIONS.CONFIG}/${uid}`)
     );
 
     return () => {

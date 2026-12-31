@@ -129,7 +129,7 @@ export function useSyncedPreferences({
 
       if (Object.keys(changed).length === 0) return;
 
-      const settingsRef = doc(db, SHOPPING_COLLECTIONS.SETTINGS, user.uid);
+      const settingsRef = doc(db, SHOPPING_COLLECTIONS.CONFIG, user.uid);
       const localFallback = loadLocalFallbackPreferences(validListIds);
 
       let writePromise: Promise<void>;

@@ -47,9 +47,9 @@ function resolveAppVersion(): string {
   try {
     const pkgRaw = fs.readFileSync(path.resolve(ROOT_DIR, 'package.json'), 'utf8');
     const pkg = JSON.parse(pkgRaw) as { version?: string };
-    return pkg.version && pkg.version !== '0.0.0' ? pkg.version : '1.4.2';
+    return pkg.version && pkg.version !== '0.0.0' ? pkg.version : '1.5.0';
   } catch {
-    return '1.4.2';
+    return '1.5.0';
   }
 }
 

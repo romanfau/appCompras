@@ -1,4 +1,5 @@
 import {
+  deleteDoc,
   deleteField,
   doc,
   getDoc,
@@ -20,7 +21,7 @@ import {
   type ProdToDevSyncResult,
 } from '../../../core/services/genericProdToDevSync';
 import { normalizeAccentPreset } from '../../../core/theme/accentThemes';
-import { SHOPPING_COLLECTIONS } from '../config/collections';
+import { LEGACY_SETTINGS_COLLECTION, SHOPPING_COLLECTIONS } from '../config/collections';
 import { FIELD_LIMITS } from '../types/shopping';
 import {
   makeEntryId,
@@ -186,7 +187,11 @@ export async function syncProductionToDevelopment(params: {
       const validTargetListIds = new Set(context.listIdMap.values());
       const parsedProdPrefs: Partial<UserSettingsPreferenceFields> = {};
       try {
-        const prodSettingsSnap = await getDoc(doc(source.db, SHOPPING_COLLECTIONS.SETTINGS, uid));
+        // Read appCompras_config first; fall back to legacy appCompras_settings if prod has not migrated yet
+        let prodSettingsSnap = await getDoc(doc(source.db, SHOPPING_COLLECTIONS.CONFIG, uid));
+        if (!prodSettingsSnap.exists()) {
+          prodSettingsSnap = await getDoc(doc(source.db, LEGACY_SETTINGS_COLLECTION, uid));
+        }
         if (prodSettingsSnap.exists()) {
           const prodData = prodSettingsSnap.data() as DocumentData;
 
@@ -230,7 +235,7 @@ export async function syncProductionToDevelopment(params: {
           }
         }
       } catch {
-        // Production settings doc may not exist yet; fall back to compatible defaults
+        // Production config doc may not exist yet; fall back to compatible defaults
       }
 
       // Always populate all 4 standard fields so strict 8-field isValidSettings passes
@@ -239,23 +244,34 @@ export async function syncProductionToDevelopment(params: {
         validListIds: validTargetListIds,
       });
 
-      const settingsRef = doc(targetDb, SHOPPING_COLLECTIONS.SETTINGS, uid);
-      const devSettingsSnap = await getDoc(settingsRef);
-      if (devSettingsSnap.exists()) {
-        await updateDoc(settingsRef, {
+      const configRef = doc(targetDb, SHOPPING_COLLECTIONS.CONFIG, uid);
+      const devConfigSnap = await getDoc(configRef);
+      if (devConfigSnap.exists()) {
+        await updateDoc(configRef, {
           seededDefaults: true,
           ...completePrefs,
           defaultSort: deleteField(),
           updatedAt: serverTimestamp(),
         });
       } else {
-        await setDoc(settingsRef, {
+        await setDoc(configRef, {
           ownerId: uid,
           seededDefaults: true,
           ...completePrefs,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
+      }
+
+      // Remove any leftover legacy appCompras_settings document in development DB
+      try {
+        const legacyDevRef = doc(targetDb, LEGACY_SETTINGS_COLLECTION, uid);
+        const legacyDevSnap = await getDoc(legacyDevRef);
+        if (legacyDevSnap.exists()) {
+          await deleteDoc(legacyDevRef);
+        }
+      } catch {
+        // Ignore if legacy collection is already clean or inaccessible
       }
     },
     formatSummary: ({ counts, targetDbId, sourceDbId }) =>

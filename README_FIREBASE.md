@@ -5,7 +5,7 @@ Todas las colecciones de **appCompras** utilizan el prefijo definido en `app.ide
 - `appCompras_lists`: Ubicaciones / listas reales (`SanAgus`, `Sejas` y personalizadas).
 - `appCompras_products`: Catálogo / historial persistente y estado de Favoritos (`★`).
 - `appCompras_entries`: Productos pendientes asignados a ubicaciones concretas (con cantidad independiente).
-- `appCompras_settings`: Estado interno del usuario en la nube (`seededDefaults`; la ordenación por vista se guarda localmente en `localStorage`).
+- `appCompras_config`: Configuración y preferencias sincronizadas del usuario en la nube (`seededDefaults`, `accentPreset`, `sortPrefs`, `lastAddListIds` y `lastView`, con caché espejo en `localStorage`).
 
 ## 2. Cómo reutilizar esta plantilla con tu propio proyecto Firebase
 La identidad de la aplicación y el enrutado de bases de datos se centralizan en `app.identity.json`, y las credenciales web públicas se cargan en `src/core/firebase/config.ts` desde `firebase-applet-config.json`:

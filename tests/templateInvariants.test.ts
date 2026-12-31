@@ -449,8 +449,13 @@ test('SHOPPING_COLLECTIONS displayed in SettingsView matches all Firestore colle
   );
   const rulesText = fs.readFileSync(path.join(ROOT, 'firestore.rules'), 'utf8');
 
+  const activeCollectionsMatch = collectionsText.match(
+    /export\s+const\s+SHOPPING_COLLECTIONS\s*=\s*\{([\s\S]*?)\}\s*as\s+const;/
+  );
+  assert.ok(activeCollectionsMatch, 'collections.ts must export SHOPPING_COLLECTIONS');
+
   const codeCollections = Array.from(
-    collectionsText.matchAll(/collectionName\(\s*'([^']+)'\s*\)/g)
+    activeCollectionsMatch[1].matchAll(/collectionName\(\s*'([^']+)'\s*\)/g)
   )
     .map((m) => `${identity.collectionPrefix}${m[1]}`)
     .sort();
@@ -459,11 +464,12 @@ test('SHOPPING_COLLECTIONS displayed in SettingsView matches all Firestore colle
     .map((p) => p.replace(/^\//, '').split('/')[0])
     .sort();
 
+  const legacySettingsCollection = `${identity.collectionPrefix}settings`;
   const rulesCollections = Array.from(
     rulesText.matchAll(/match\s+\/([a-zA-Z0-9_]+)\/\{[a-zA-Z0-9_]+\}/g)
   )
     .map((m) => m[1])
-    .filter((name) => name !== 'databases')
+    .filter((name) => name !== 'databases' && name !== legacySettingsCollection)
     .sort();
 
   assert.deepEqual(
@@ -474,7 +480,15 @@ test('SHOPPING_COLLECTIONS displayed in SettingsView matches all Firestore colle
   assert.deepEqual(
     codeCollections,
     rulesCollections,
-    'SHOPPING_COLLECTIONS must match all collections declared in firestore.rules'
+    'SHOPPING_COLLECTIONS must match all active collections declared in firestore.rules'
+  );
+  assert.ok(
+    codeCollections.includes(`${identity.collectionPrefix}config`),
+    'SHOPPING_COLLECTIONS must include the active config collection'
+  );
+  assert.ok(
+    !codeCollections.includes(legacySettingsCollection),
+    'Legacy settings collection must not be listed in active SHOPPING_COLLECTIONS'
   );
   assert.ok(
     settingsViewText.includes('Object.values(SHOPPING_COLLECTIONS)'),

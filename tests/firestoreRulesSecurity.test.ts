@@ -69,7 +69,7 @@ test('every collection in firebase-blueprint.json is matched in firestore.rules 
     { path: '/appCompras_lists/{listId}', entity: 'ShoppingList', validator: 'isValidList' },
     { path: '/appCompras_products/{productId}', entity: 'CatalogProduct', validator: 'isValidProduct' },
     { path: '/appCompras_entries/{entryId}', entity: 'ListEntry', validator: 'isValidEntry' },
-    { path: '/appCompras_settings/{userId}', entity: 'UserSettings', validator: 'isValidSettings' },
+    { path: '/appCompras_config/{userId}', entity: 'UserSettings', validator: 'isValidSettings' },
   ];
 
   assert.deepEqual(
@@ -151,7 +151,7 @@ test('appCompras_entries enforces cross-collection referential integrity and own
   );
 });
 
-test('appCompras_settings validates all 4 required preference fields securely and allows legacy backfill migration', () => {
+test('appCompras_config validates all 4 required preference fields securely and legacy appCompras_settings allows only owner get/delete', () => {
   const sortPrefsBlock = extractBlock(/function\s+isValidSortPrefs\([^)]*\)\s*\{/);
   assert.ok(sortPrefsBlock.includes('prefs.size() <= 50'));
   assert.ok(
@@ -165,7 +165,7 @@ test('appCompras_settings validates all 4 required preference fields securely an
   assert.ok(lastViewBlock.includes('isValidId(view.listId)'));
   assert.ok(!lastViewBlock.includes("'settings'"), 'isValidLastView must never allow settings tab');
 
-  const settingsMatch = extractBlock(/match\s+\/appCompras_settings\/\{userId\}\s*\{/);
+  const configMatch = extractBlock(/match\s+\/appCompras_config\/\{userId\}\s*\{/);
   // Must allow legacy backfill + defaultSort removal on existing prod/dev documents
   for (const key of [
     'seededDefaults',
@@ -177,10 +177,29 @@ test('appCompras_settings validates all 4 required preference fields securely an
     'updatedAt',
   ]) {
     assert.ok(
-      settingsMatch.includes(`'${key}'`),
-      `appCompras_settings update migration branch must include '${key}'`
+      configMatch.includes(`'${key}'`),
+      `appCompras_config update migration branch must include '${key}'`
     );
   }
+
+  // Legacy appCompras_settings cleanup path must strictly restrict to owner get + delete only
+  const legacySettingsMatch = extractBlock(/match\s+\/appCompras_settings\/\{userId\}\s*\{/);
+  assert.ok(
+    /allow\s+get:\s*if\s+isVerified\(\)\s*&&\s*isValidId\(userId\)\s*&&\s*userId\s*==\s*request\.auth\.uid;/.test(
+      legacySettingsMatch
+    ),
+    'Legacy appCompras_settings must allow get only for the owning verified user'
+  );
+  assert.ok(
+    /allow\s+delete:\s*if\s+isVerified\(\)\s*&&\s*isValidId\(userId\)\s*&&\s*userId\s*==\s*request\.auth\.uid;/.test(
+      legacySettingsMatch
+    ),
+    'Legacy appCompras_settings must allow delete only for the owning verified user'
+  );
+  assert.ok(
+    !/allow\s+(list|create|update|write|read)\b/.test(legacySettingsMatch),
+    'Legacy appCompras_settings must forbid list, create, update, write, and blanket read'
+  );
 });
 
 test('firebase.json binds the exact same firestore.rules file to BOTH production and development databases', () => {

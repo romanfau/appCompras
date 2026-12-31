@@ -152,7 +152,7 @@ export function sanitizeLastAddListIds(
 }
 
 /**
- * Normalizes any raw Firestore `appCompras_settings/{uid}` document into a complete,
+ * Normalizes any raw Firestore `appCompras_config/{uid}` document into a complete,
  * compatible `UserSettings` object plus metadata indicating whether any standard
  * field was missing (e.g. legacy production documents) and needs backfill on write.
  */

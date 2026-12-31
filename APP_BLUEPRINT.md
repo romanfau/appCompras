@@ -5,7 +5,7 @@
 > 1. **Replicar `appCompras` íntegramente** (usando las Partes I, II y III).
 > 2. **Construir una aplicación nueva con otro dominio** manteniendo exactamente la misma arquitectura en dos capas, estilo visual, motor PWA offline-first, seguridad Firebase, pruebas automáticas y lecciones aprendidas: conserva la **Parte I** y la **Parte III**, y sustituye únicamente la **Parte II** definiendo el nuevo dominio con la misma estructura.
 >
-> **Estado de referencia**: `appCompras v1.4.2` · **Mantenimiento**: actualizar la Parte III cada vez que se descubra o resuelva un fallo relevante para evitar repetirlo en futuras apps.
+> **Estado de referencia**: `appCompras v1.5.0` · **Mantenimiento**: actualizar la Parte III cada vez que se descubra o resuelva un fallo relevante para evitar repetirlo en futuras apps.
 
 ---
 
@@ -124,12 +124,12 @@ Regla de diseño probada para decidir dónde y cuándo guardar cada ajuste en fu
 
 | Categoría | Almacenamiento | Comportamiento | Ejemplos |
 | --- | --- | --- | --- |
-| **Visuales y de vista** | Firestore (`{prefix}settings/{uid}`) + espejo `localStorage` | Sincronización bidireccional en vivo; `localStorage` garantiza arranque sin parpadeo y modo offline. | `accentPreset`, `sortPrefs` por vista. |
+| **Visuales y de vista** | Firestore (`{prefix}config/{uid}`) + espejo `localStorage` | Sincronización bidireccional en vivo; `localStorage` garantiza arranque sin parpadeo y modo offline. | `accentPreset`, `sortPrefs` por vista. |
 | **Memoria de última acción** | Firestore + espejo `localStorage` | Se guarda **únicamente al confirmar la acción principal** (ej. al pulsar *Añadir*), nunca al alternar opciones intermedias. | `lastAddListIds`. |
 | **Última vista abierta** | Firestore + espejo `localStorage` | Se guarda al navegar (nunca `settings`) y **se lee solo una vez al abrir la app** (antes de cualquier interacción manual y dentro de una ventana inicial de 8 s) para evitar saltos de pantalla entre dispositivos abiertos simultáneamente. | `lastView`. |
 | **Estrictamente local por dispositivo/entorno** | Solo `localStorage` | No se sincroniza en la nube porque depende de la instalación, dominio o entorno actual. | `lastUrl` (URL activa recordada para modo offline). |
 
-**Evolución segura de `settings` entre Dev y Prod**:
+**Evolución segura de `config` entre Dev y Prod**:
 - Declarar todos los campos de preferencia como **estándar requeridos** en `firebase-blueprint.json` y `firestore.rules` (con cotas de tamaño y enums/listas permitidas en mapas y arrays).
 - Al leer documentos heredados o incompletos, aplicar un normalizador (`normalizeUserSettingsDoc`) que rellene en memoria valores por defecto compatibles sin pisar el caché local hasta que exista dato en nube.
 - En la primera escritura sobre un documento heredado, hacer *backfill* completo de todos los campos estándar faltantes y limpiar campos obsoletos con `deleteField()` en el mismo `updateDoc` (evitando rechazos por `hasAll`/`hasOnly`), deduplicando *no-ops* y degradando con seguridad al caché local ante ventanas transitorias.
@@ -232,8 +232,8 @@ Vincula un producto del catálogo con una ubicación real concreta mientras est�
 - `comment`: comentario opcional por producto y ubicación (0–160 chars; por defecto `""`, ej. `"25% de descuento"`, `"Oferta válida hasta final de mes"`). Compatible con documentos heredados sin el campo (por defecto `""` al leer y relleno automático al actualizar).
 - `createdAt`, `updatedAt`: timestamps de servidor.
 
-### 2.4 `appCompras_settings` (`UserSettings`) — Inicialización y preferencias globales sincronizadas
-Un único documento por usuario con ID = `userId`. Todos los campos son **estándar (obligatorios en `firebase-blueprint.json` y `firestore.rules`)** con valores por defecto compatibles y migración transparente en `dbcompras` y `dbcompras-dev`:
+### 2.4 `appCompras_config` (`UserSettings`) — Inicialización y preferencias globales sincronizadas
+Un único documento por usuario con ID = `userId` (renombrada desde `appCompras_settings` en `v1.5.0` con migración atómica y limpieza automática en `dbcompras-dev` y `dbcompras`). Todos los campos son **estándar (obligatorios en `firebase-blueprint.json` y `firestore.rules`)** con valores por defecto compatibles y migración transparente en `dbcompras` y `dbcompras-dev`:
 - `ownerId`: igual a `userId` y `request.auth.uid` (inmutable, obligatorio).
 - `seededDefaults`: booleano que indica si ya se crearon las ubicaciones iniciales (`SanAgus` y `Sejas`).
 - `accentPreset`: preset de color de acento (`emerald`, `blue`, `amber`, `violet`, `teal`, `rose`, `indigo`, `black`; por defecto `'emerald'`). Sincronización en vivo entre dispositivos.
@@ -252,7 +252,7 @@ ShoppingList (appCompras_lists) 1 ───────< N ListEntry (appCompras
                                                 ├─ quantity (independiente por ubicación)
                                                 └─ comment (independiente por ubicación, ej. ofertas)
 
-User (Firebase Auth uid) 1 ──────── 1 UserSettings (appCompras_settings/{uid})
+User (Firebase Auth uid) 1 ──────── 1 UserSettings (appCompras_config/{uid})
 ```
 
 - Un **mismo producto** puede estar pendiente a la vez en varias ubicaciones con **cantidades distintas** (ej. *Huevos* `"12"` en *SanAgus* y `"6"` en *Sejas*).
@@ -350,6 +350,7 @@ User (Firebase Auth uid) 1 ──────── 1 UserSettings (appCompras_s
 | Intentos de acceso con cuentas Google no autorizadas dejaban usuarios creados en *Firebase > Authentication*. | `signInWithPopup` registra el usuario antes de devolver el correo; llamar solo a `signOut` no borra esa cuenta. | En `signInWithGoogle`, esperar al resultado antes de cerrar sesión en `onAuthStateChanged`, comprobar `getAdditionalUserInfo(result)?.isNewUser === true` y ejecutar `deleteUser(result.user)` solo para cuentas recién creadas (protegiendo cuentas preexistentes de otras apps del proyecto compartido). |
 | Sincronizar preferencias en Firestore podía causar parpadeos al arrancar, saltos de pestaña entre dispositivos abiertos, valores envenenados en mapas dinámicos o rechazos al actualizar documentos heredados de producción. | Leer preferencias solo desde Firestore retrasa el primer pintado; aplicar `lastView` en cada snapshot cambia de pantalla en mitad de una sesión; un documento previo sin campos nuevos o con campos obsoletos falla reglas estrictas de `hasAll`/`hasOnly`. | Definir las preferencias como **estándar requeridas** en `firebase-blueprint.json` y `firestore.rules` (validando `prefs.values().hasOnly(...)`), normalizar lecturas heredadas con defaults compatibles, hacer *backfill* + `deleteField()` en la primera escritura, conservar `localStorage` como caché espejo e hidratar `lastView` solo una vez al abrir la app. *(Verificado por tests).* |
 | Cabeceras de seguridad demasiado estrictas pueden romper el login con Google. | Un `Cross-Origin-Opener-Policy: same-origin` bloquea la comunicación del popup de `signInWithPopup`. | Configurar `Cross-Origin-Opener-Policy: same-origin-allow-popups` junto con `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` y `Permissions-Policy` en `firebase.json`. *(Verificado por test).* |
+| Renombrar una colección Firestore (`appCompras_settings` → `appCompras_config`) sin perder datos ni disparar sembrado duplicado en dev/prod. | Cambiar el nombre directamente dejaría documentos huérfanos en la colección antigua y haría creer al cliente que es un usuario nuevo sin `seededDefaults`. | Mantener en `firestore.rules` una regla transitoria estricta solo de `get` y `delete` del propietario en la ruta antigua (sin `list`/`create`/`update`), migrar atómicamente en un único `writeBatch` (`set` destino + `delete` origen) **antes** del sembrado inicial y de nuevas escrituras, y soportar lectura de respaldo en `prodToDevSync`. *(Verificado por tests).* |
 
 ### Interfaz React, UX Móvil y Plantilla
 | Síntoma encontrado | Causa raíz | Regla preventiva aplicada |

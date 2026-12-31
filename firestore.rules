@@ -283,9 +283,9 @@ service cloud.firestore {
     }
 
     // =========================================================================
-    // Collection: appCompras_settings (Per-user preferences)
+    // Collection: appCompras_config (Per-user preferences & initialization)
     // =========================================================================
-    match /appCompras_settings/{userId} {
+    match /appCompras_config/{userId} {
       allow get: if isVerified() && isValidId(userId) && userId == request.auth.uid;
       allow list: if isVerified() && existing().ownerId == request.auth.uid;
 
@@ -331,6 +331,16 @@ service cloud.firestore {
       allow delete: if isVerified()
         && isValidId(userId)
         && userId == request.auth.uid;
+    }
+
+    // =========================================================================
+    // Legacy Migration Cleanup: appCompras_settings -> appCompras_config (v1.5.0)
+    // Strictly owner-only get & delete so existing dev/prod documents migrate
+    // once to appCompras_config and are cleanly removed (no list/create/update).
+    // =========================================================================
+    match /appCompras_settings/{userId} {
+      allow get: if isVerified() && isValidId(userId) && userId == request.auth.uid;
+      allow delete: if isVerified() && isValidId(userId) && userId == request.auth.uid;
     }
   }
 }
