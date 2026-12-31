@@ -119,7 +119,7 @@ export function useShoppingSubscriptions({
       collection(firestore, SHOPPING_COLLECTIONS.ENTRIES),
       where('ownerId', '==', uid)
     );
-    const settingsRef = doc(firestore, SHOPPING_COLLECTIONS.CONFIG, uid);
+    const configRef = doc(firestore, SHOPPING_COLLECTIONS.CONFIG, uid);
 
     let retryTimer: number | null = null;
     const scheduleTransientRetry = () => {
@@ -260,8 +260,8 @@ export function useShoppingSubscriptions({
       (error) => handleListenerError(error, OperationType.LIST, SHOPPING_COLLECTIONS.ENTRIES)
     );
 
-    const unsubSettings = onSnapshot(
-      settingsRef,
+    const unsubConfig = onSnapshot(
+      configRef,
       { includeMetadataChanges: true },
       (snapshot) => {
         setDatabaseRestoring(false);
@@ -292,7 +292,7 @@ export function useShoppingSubscriptions({
       unsubLists();
       unsubProducts();
       unsubEntries();
-      unsubSettings();
+      unsubConfig();
     };
   }, [user, listenerEpoch, retryConnection, setDatabaseRestoring, reportSyncMeta]);
 

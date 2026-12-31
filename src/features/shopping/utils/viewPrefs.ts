@@ -39,7 +39,6 @@ export const EMPTY_SETTINGS_PRESENCE: UserSettingsPresence = {
 
 export const EMPTY_SETTINGS_META: UserSettingsSnapshotMeta = {
   exists: false,
-  hasLegacyDefaultSort: false,
   needsBackfill: false,
   present: EMPTY_SETTINGS_PRESENCE,
 };
@@ -174,7 +173,6 @@ export function normalizeUserSettingsDoc(
     !Array.isArray(data.sortPrefs);
   const hasValidAddListIds = Array.isArray(data.lastAddListIds);
   const parsedLastView = sanitizeLastView(data.lastView);
-  const hasLegacyDefaultSort = 'defaultSort' in data;
 
   const present: UserSettingsPresence = {
     accentPreset: parsedAccent !== null,
@@ -195,14 +193,12 @@ export function normalizeUserSettingsDoc(
     !present.accentPreset ||
     !present.sortPrefs ||
     !present.lastAddListIds ||
-    !present.lastView ||
-    hasLegacyDefaultSort;
+    !present.lastView;
 
   return {
     settings,
     meta: {
       exists: true,
-      hasLegacyDefaultSort,
       needsBackfill,
       present,
     },

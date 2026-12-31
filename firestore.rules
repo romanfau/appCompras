@@ -315,15 +315,13 @@ service cloud.firestore {
           incoming().diff(existing()).affectedKeys().hasOnly(['lastAddListIds', 'updatedAt']) ||
           // Action: Update last visited workspace view
           incoming().diff(existing()).affectedKeys().hasOnly(['lastView', 'updatedAt']) ||
-          // Action: Backfill missing preference fields on legacy prod/dev docs, prod->dev sync,
-          // and/or remove deprecated defaultSort via deleteField() (incoming() forbids defaultSort)
+          // Action: Full config sync (prod->dev sync or partial document backfill)
           incoming().diff(existing()).affectedKeys().hasOnly([
             'seededDefaults',
             'accentPreset',
             'sortPrefs',
             'lastAddListIds',
             'lastView',
-            'defaultSort',
             'updatedAt'
           ])
         );
@@ -331,16 +329,6 @@ service cloud.firestore {
       allow delete: if isVerified()
         && isValidId(userId)
         && userId == request.auth.uid;
-    }
-
-    // =========================================================================
-    // Legacy Migration Cleanup: appCompras_settings -> appCompras_config (v1.5.0)
-    // Strictly owner-only get & delete so existing dev/prod documents migrate
-    // once to appCompras_config and are cleanly removed (no list/create/update).
-    // =========================================================================
-    match /appCompras_settings/{userId} {
-      allow get: if isVerified() && isValidId(userId) && userId == request.auth.uid;
-      allow delete: if isVerified() && isValidId(userId) && userId == request.auth.uid;
     }
   }
 }

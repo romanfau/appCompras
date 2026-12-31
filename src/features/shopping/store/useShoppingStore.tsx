@@ -1,19 +1,14 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  deleteDoc,
-  deleteField,
   doc,
-  getDoc,
   serverTimestamp,
   setDoc,
   Timestamp,
   updateDoc,
   writeBatch,
 } from 'firebase/firestore';
-import { APP_CONFIG } from '../../../core/config/appConfig';
 import {
   db,
-  firestoreDatabaseId,
   handleFirestoreError,
   isDevDatabase,
   isFirebaseConfigured,
@@ -28,7 +23,7 @@ import {
   type BatchWriteOp,
 } from '../../../core/firebase/firestoreHelpers';
 import { useAppCore } from '../../../core/store/useAppCore';
-import { LEGACY_SETTINGS_COLLECTION, SHOPPING_COLLECTIONS } from '../config/collections';
+import { SHOPPING_COLLECTIONS } from '../config/collections';
 import { useShoppingSubscriptions } from '../hooks/useShoppingSubscriptions';
 import { useSyncedPreferences } from '../hooks/useSyncedPreferences';
 import { importShoppingBackupToFirestore } from '../services/backupImportService';
@@ -55,36 +50,7 @@ import {
   sanitizeQuantity,
 } from '../utils/normalize';
 import { planEntryLocationsUpdate } from '../utils/entryLocations';
-import {
-  buildCompletePreferenceFields,
-  loadLocalFallbackPreferences,
-  normalizeUserSettingsDoc,
-} from '../utils/viewPrefs';
-
-function getLegacyConfigMigrationStorageKey(uid: string): string {
-  return `${APP_CONFIG.storagePrefix}migrated_config_v1_${firestoreDatabaseId}_${uid}`;
-}
-
-function isLegacyConfigMigrationMarked(uid: string): boolean {
-  try {
-    return (
-      typeof localStorage !== 'undefined' &&
-      localStorage.getItem(getLegacyConfigMigrationStorageKey(uid)) === '1'
-    );
-  } catch {
-    return false;
-  }
-}
-
-function markLegacyConfigMigrationDone(uid: string): void {
-  try {
-    if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(getLegacyConfigMigrationStorageKey(uid), '1');
-    }
-  } catch {
-    // Ignore storage quota or private-mode errors
-  }
-}
+import { buildCompletePreferenceFields, loadLocalFallbackPreferences } from '../utils/viewPrefs';
 
 export interface AddProductInput {
   name: string;
@@ -164,18 +130,12 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   } = useAppCore();
 
   const [isSyncingProdToDev, setIsSyncingProdToDev] = useState(false);
-  const [legacyMigrationChecked, setLegacyMigrationChecked] = useState(false);
 
   const seedingRef = useRef<boolean>(false);
   const syncRunningRef = useRef<boolean>(false);
-  const legacyMigratingRef = useRef<boolean>(false);
-  const legacyCleanupAttemptedRef = useRef<boolean>(false);
 
   const handleUserSignedOut = useCallback(() => {
     seedingRef.current = false;
-    legacyMigratingRef.current = false;
-    legacyCleanupAttemptedRef.current = false;
-    setLegacyMigrationChecked(false);
   }, []);
 
   const {
@@ -196,127 +156,13 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     onUserSignedOut: handleUserSignedOut,
   });
 
-  const cloudListsRef = useRef(cloudLists);
-  cloudListsRef.current = cloudLists;
   const cloudSettingsRef = useRef(cloudSettings);
   cloudSettingsRef.current = cloudSettings;
   const cloudSettingsMetaRef = useRef(cloudSettingsMeta);
   cloudSettingsMetaRef.current = cloudSettingsMeta;
 
   // =========================================================================
-  // Automatic One-Time Collection Migration: appCompras_settings -> appCompras_config
-  // Runs online after server sync confirms config state, BEFORE first-run seeding,
-  // migrating existing dev/prod user settings atomically and deleting the legacy doc.
-  // =========================================================================
-  useEffect(() => {
-    if (!isFirebaseConfigured || !user || !db || databaseRestoring) return;
-    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
-    if (hasPendingWrites || syncRunningRef.current) return;
-    if (!serverSyncedFlags.settings || !serverSyncedFlags.lists) return;
-
-    const uid = user.uid;
-    const legacyRef = doc(db, LEGACY_SETTINGS_COLLECTION, uid);
-    const configRef = doc(db, SHOPPING_COLLECTIONS.CONFIG, uid);
-
-    if (cloudSettingsMeta.exists) {
-      if (!legacyMigrationChecked) {
-        setLegacyMigrationChecked(true);
-      }
-      if (!legacyCleanupAttemptedRef.current && !isLegacyConfigMigrationMarked(uid)) {
-        legacyCleanupAttemptedRef.current = true;
-        void (async () => {
-          try {
-            const legacySnap = await getDoc(legacyRef);
-            if (legacySnap.exists()) {
-              await deleteDoc(legacyRef);
-            }
-            markLegacyConfigMigrationDone(uid);
-          } catch (err) {
-            if (isTransientFirestoreUnavailable(err)) {
-              legacyCleanupAttemptedRef.current = false;
-            }
-          }
-        })();
-      }
-      return;
-    }
-
-    if (legacyMigrationChecked || legacyMigratingRef.current) return;
-    legacyMigratingRef.current = true;
-
-    void (async () => {
-      try {
-        const legacySnap = await getDoc(legacyRef);
-        if (legacySnap.exists()) {
-          const normalized = normalizeUserSettingsDoc(
-            legacySnap.data() as Record<string, unknown>
-          );
-          const validListIds = new Set(cloudListsRef.current.map((l) => l.id));
-          const localFallback = loadLocalFallbackPreferences(validListIds);
-          const { present } = normalized.meta;
-          const completePrefs = buildCompletePreferenceFields({
-            base: {
-              accentPreset: present.accentPreset
-                ? normalized.settings.accentPreset
-                : localFallback.accentPreset,
-              sortPrefs: present.sortPrefs
-                ? normalized.settings.sortPrefs
-                : localFallback.sortPrefs,
-              lastAddListIds: present.lastAddListIds
-                ? normalized.settings.lastAddListIds
-                : localFallback.lastAddListIds,
-              lastView: present.lastView ? normalized.settings.lastView : localFallback.lastView,
-            },
-            validListIds,
-          });
-
-          const batch = writeBatch(db!);
-          batch.set(configRef, {
-            ownerId: uid,
-            seededDefaults:
-              Boolean(normalized.settings.seededDefaults) || cloudListsRef.current.length > 0,
-            ...completePrefs,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-          batch.delete(legacyRef);
-          await batch.commit();
-          legacyCleanupAttemptedRef.current = true;
-          markLegacyConfigMigrationDone(uid);
-          // Let onSnapshot for appCompras_config deliver exists + seededDefaults atomically
-        } else {
-          setLegacyMigrationChecked(true);
-        }
-      } catch (err) {
-        if (isTransientFirestoreUnavailable(err)) {
-          if (typeof navigator === 'undefined' || navigator.onLine) {
-            setDatabaseRestoring(true);
-          }
-          return;
-        }
-        console.warn(
-          'Legacy settings migration skipped:',
-          err instanceof Error ? err.message : String(err)
-        );
-        setLegacyMigrationChecked(true);
-      } finally {
-        legacyMigratingRef.current = false;
-      }
-    })();
-  }, [
-    user,
-    databaseRestoring,
-    hasPendingWrites,
-    serverSyncedFlags.settings,
-    serverSyncedFlags.lists,
-    cloudSettingsMeta.exists,
-    legacyMigrationChecked,
-    setDatabaseRestoring,
-  ]);
-
-  // =========================================================================
-  // First-Run Default Locations Seeding (only after server state confirms empty
-  // and legacy appCompras_settings migration check has completed)
+  // First-Run Default Locations Seeding (only after server state confirms empty)
   // =========================================================================
   useEffect(() => {
     if (!isFirebaseConfigured || !user || !db || databaseRestoring) return;
@@ -330,7 +176,6 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     ) {
       return;
     }
-    if (!legacyMigrationChecked) return;
     if (seedingRef.current || syncRunningRef.current) return;
 
     const shouldSeedDefaults = !cloudSettings.seededDefaults && cloudLists.length === 0;
@@ -345,7 +190,7 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     (async () => {
       try {
         const batch = writeBatch(db!);
-        const settingsRef = doc(db!, SHOPPING_COLLECTIONS.CONFIG, uid);
+        const configRef = doc(db!, SHOPPING_COLLECTIONS.CONFIG, uid);
         const meta = cloudSettingsMetaRef.current;
         const current = cloudSettingsRef.current;
         const localFallback = loadLocalFallbackPreferences(seededListIdSet);
@@ -367,14 +212,13 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               })
             : {};
 
-          batch.update(settingsRef, {
+          batch.update(configRef, {
             seededDefaults: true,
             ...backfillFields,
-            ...(meta.hasLegacyDefaultSort ? { defaultSort: deleteField() } : {}),
             updatedAt: serverTimestamp(),
           });
         } else {
-          batch.set(settingsRef, {
+          batch.set(configRef, {
             ownerId: uid,
             seededDefaults: true,
             ...localFallback,
@@ -416,7 +260,6 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     serverSyncedFlags.products,
     serverSyncedFlags.entries,
     serverSyncedFlags.settings,
-    legacyMigrationChecked,
     cloudSettings.seededDefaults,
     cloudLists.length,
     setDatabaseRestoring,
@@ -450,8 +293,8 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     user,
     lists,
     listsLoaded: cloudLoadedFlags.lists,
-    settingsLoaded: cloudLoadedFlags.settings && (cloudSettingsMeta.exists || legacyMigrationChecked),
-    serverSettingsSynced: serverSyncedFlags.settings && (cloudSettingsMeta.exists || legacyMigrationChecked),
+    settingsLoaded: cloudLoadedFlags.settings,
+    serverSettingsSynced: serverSyncedFlags.settings,
     serverListsSynced: serverSyncedFlags.lists,
     cloudSettings,
     cloudSettingsMeta,

@@ -196,12 +196,12 @@
         "createdAt": {
           "type": "string",
           "format": "date-time",
-          "description": "Server timestamp when settings were created."
+          "description": "Server timestamp when config was created."
         },
         "updatedAt": {
           "type": "string",
           "format": "date-time",
-          "description": "Server timestamp when settings were last updated."
+          "description": "Server timestamp when config was last updated."
         }
       },
       "required": [

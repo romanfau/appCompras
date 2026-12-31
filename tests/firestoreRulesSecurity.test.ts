@@ -151,7 +151,7 @@ test('appCompras_entries enforces cross-collection referential integrity and own
   );
 });
 
-test('appCompras_config validates all 4 required preference fields securely and legacy appCompras_settings allows only owner get/delete', () => {
+test('appCompras_config validates all 4 required preference fields securely and legacy appCompras_settings is removed', () => {
   const sortPrefsBlock = extractBlock(/function\s+isValidSortPrefs\([^)]*\)\s*\{/);
   assert.ok(sortPrefsBlock.includes('prefs.size() <= 50'));
   assert.ok(
@@ -166,39 +166,28 @@ test('appCompras_config validates all 4 required preference fields securely and 
   assert.ok(!lastViewBlock.includes("'settings'"), 'isValidLastView must never allow settings tab');
 
   const configMatch = extractBlock(/match\s+\/appCompras_config\/\{userId\}\s*\{/);
-  // Must allow legacy backfill + defaultSort removal on existing prod/dev documents
+  // Must allow full config sync (prod->dev sync or partial document backfill)
   for (const key of [
     'seededDefaults',
     'accentPreset',
     'sortPrefs',
     'lastAddListIds',
     'lastView',
-    'defaultSort',
     'updatedAt',
   ]) {
     assert.ok(
       configMatch.includes(`'${key}'`),
-      `appCompras_config update migration branch must include '${key}'`
+      `appCompras_config update sync branch must include '${key}'`
     );
   }
 
-  // Legacy appCompras_settings cleanup path must strictly restrict to owner get + delete only
-  const legacySettingsMatch = extractBlock(/match\s+\/appCompras_settings\/\{userId\}\s*\{/);
   assert.ok(
-    /allow\s+get:\s*if\s+isVerified\(\)\s*&&\s*isValidId\(userId\)\s*&&\s*userId\s*==\s*request\.auth\.uid;/.test(
-      legacySettingsMatch
-    ),
-    'Legacy appCompras_settings must allow get only for the owning verified user'
+    !rulesText.includes('defaultSort'),
+    'Deprecated defaultSort field must be completely removed from firestore.rules'
   );
   assert.ok(
-    /allow\s+delete:\s*if\s+isVerified\(\)\s*&&\s*isValidId\(userId\)\s*&&\s*userId\s*==\s*request\.auth\.uid;/.test(
-      legacySettingsMatch
-    ),
-    'Legacy appCompras_settings must allow delete only for the owning verified user'
-  );
-  assert.ok(
-    !/allow\s+(list|create|update|write|read)\b/.test(legacySettingsMatch),
-    'Legacy appCompras_settings must forbid list, create, update, write, and blanket read'
+    !rulesText.includes('/appCompras_settings/'),
+    'Removed legacy appCompras_settings collection must stay blocked by default-deny in firestore.rules'
   );
 });
 

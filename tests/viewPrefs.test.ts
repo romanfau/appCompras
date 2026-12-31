@@ -131,22 +131,20 @@ test('buildDefaultUserSettings and normalizeUserSettingsDoc supply compatible de
   assert.equal(missing.meta.needsBackfill, false);
   assert.deepEqual(missing.settings, buildDefaultUserSettings(false));
 
-  // Legacy production doc missing all 4 preference fields and carrying deprecated defaultSort
-  const legacy = normalizeUserSettingsDoc({
+  // Minimal doc missing all 4 preference fields
+  const minimal = normalizeUserSettingsDoc({
     ownerId: 'uid_1',
     seededDefaults: true,
-    defaultSort: 'alpha',
   });
-  assert.equal(legacy.meta.exists, true);
-  assert.equal(legacy.meta.hasLegacyDefaultSort, true);
-  assert.equal(legacy.meta.needsBackfill, true);
-  assert.deepEqual(legacy.meta.present, {
+  assert.equal(minimal.meta.exists, true);
+  assert.equal(minimal.meta.needsBackfill, true);
+  assert.deepEqual(minimal.meta.present, {
     accentPreset: false,
     sortPrefs: false,
     lastAddListIds: false,
     lastView: false,
   });
-  assert.deepEqual(legacy.settings, {
+  assert.deepEqual(minimal.settings, {
     seededDefaults: true,
     accentPreset: getDefaultAccentPreset(),
     sortPrefs: {},
@@ -180,7 +178,6 @@ test('buildDefaultUserSettings and normalizeUserSettingsDoc supply compatible de
     lastView: { tab: 'list', listId: 'lst_1' },
   });
   assert.equal(complete.meta.exists, true);
-  assert.equal(complete.meta.hasLegacyDefaultSort, false);
   assert.equal(complete.meta.needsBackfill, false);
   assert.deepEqual(complete.meta.present, {
     accentPreset: true,

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { deleteField, doc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
+import { doc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
 import {
   db,
@@ -55,10 +55,9 @@ interface UseSyncedPreferencesParams {
  * `lastAddListIds`, and startup-only `lastView`) backed by Firestore + synchronous
  * `localStorage` mirror cache.
  *
- * Automatically backfills any missing standard fields (and removes legacy
- * `defaultSort`) whenever writing to an older production/development document so
- * every write satisfies strict `isValidSettings` rules in both `dbcompras-dev`
- * and `dbcompras`.
+ * Automatically backfills any missing standard fields whenever writing to a
+ * partial config document so every write satisfies strict `isValidSettings`
+ * rules in both `dbcompras-dev` and `dbcompras`.
  */
 export function useSyncedPreferences({
   user,
@@ -129,7 +128,7 @@ export function useSyncedPreferences({
 
       if (Object.keys(changed).length === 0) return;
 
-      const settingsRef = doc(db, SHOPPING_COLLECTIONS.CONFIG, user.uid);
+      const configRef = doc(db, SHOPPING_COLLECTIONS.CONFIG, user.uid);
       const localFallback = loadLocalFallbackPreferences(validListIds);
 
       let writePromise: Promise<void>;
@@ -139,7 +138,7 @@ export function useSyncedPreferences({
           patch: changed,
           validListIds,
         });
-        writePromise = setDoc(settingsRef, {
+        writePromise = setDoc(configRef, {
           ownerId: user.uid,
           seededDefaults: listsRef.current.length > 0,
           ...complete,
@@ -147,9 +146,8 @@ export function useSyncedPreferences({
           updatedAt: serverTimestamp(),
         });
       } else if (meta.needsBackfill) {
-        // Legacy doc missing one or more standard fields (or carrying legacy defaultSort):
-        // backfill every missing standard field in the same update so incoming() satisfies
-        // strict 8-field isValidSettings rules on both dbcompras and dbcompras-dev.
+        // Backfill any missing standard fields in the same update so incoming()
+        // satisfies strict 8-field isValidSettings rules on both databases.
         const complete = buildCompletePreferenceFields({
           base: {
             accentPreset: meta.present.accentPreset
@@ -164,13 +162,12 @@ export function useSyncedPreferences({
           patch: changed,
           validListIds,
         });
-        writePromise = updateDoc(settingsRef, {
+        writePromise = updateDoc(configRef, {
           ...complete,
-          ...(meta.hasLegacyDefaultSort ? { defaultSort: deleteField() } : {}),
           updatedAt: serverTimestamp(),
         });
       } else {
-        writePromise = updateDoc(settingsRef, {
+        writePromise = updateDoc(configRef, {
           ...changed,
           updatedAt: serverTimestamp(),
         });

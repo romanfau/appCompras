@@ -1,6 +1,4 @@
 import {
-  deleteDoc,
-  deleteField,
   doc,
   getDoc,
   serverTimestamp,
@@ -21,7 +19,7 @@ import {
   type ProdToDevSyncResult,
 } from '../../../core/services/genericProdToDevSync';
 import { normalizeAccentPreset } from '../../../core/theme/accentThemes';
-import { LEGACY_SETTINGS_COLLECTION, SHOPPING_COLLECTIONS } from '../config/collections';
+import { SHOPPING_COLLECTIONS } from '../config/collections';
 import { FIELD_LIMITS } from '../types/shopping';
 import {
   makeEntryId,
@@ -52,7 +50,7 @@ interface ShoppingSyncContext {
 /**
  * Shopping domain adapter on top of the reusable `runProdToDevSync` engine:
  * Declares collection read order, referential-integrity delete order,
- * Stage 1 (lists + products) & Stage 2 (entries) sanitizers, and settings cleanup.
+ * Stage 1 (lists + products) & Stage 2 (entries) sanitizers, and config sync.
  */
 export async function syncProductionToDevelopment(params: {
   uid: string;
@@ -187,13 +185,9 @@ export async function syncProductionToDevelopment(params: {
       const validTargetListIds = new Set(context.listIdMap.values());
       const parsedProdPrefs: Partial<UserSettingsPreferenceFields> = {};
       try {
-        // Read appCompras_config first; fall back to legacy appCompras_settings if prod has not migrated yet
-        let prodSettingsSnap = await getDoc(doc(source.db, SHOPPING_COLLECTIONS.CONFIG, uid));
-        if (!prodSettingsSnap.exists()) {
-          prodSettingsSnap = await getDoc(doc(source.db, LEGACY_SETTINGS_COLLECTION, uid));
-        }
-        if (prodSettingsSnap.exists()) {
-          const prodData = prodSettingsSnap.data() as DocumentData;
+        const prodConfigSnap = await getDoc(doc(source.db, SHOPPING_COLLECTIONS.CONFIG, uid));
+        if (prodConfigSnap.exists()) {
+          const prodData = prodConfigSnap.data() as DocumentData;
 
           const accentPreset = normalizeAccentPreset(prodData.accentPreset);
           if (accentPreset) {
@@ -250,7 +244,6 @@ export async function syncProductionToDevelopment(params: {
         await updateDoc(configRef, {
           seededDefaults: true,
           ...completePrefs,
-          defaultSort: deleteField(),
           updatedAt: serverTimestamp(),
         });
       } else {
@@ -261,17 +254,6 @@ export async function syncProductionToDevelopment(params: {
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
-      }
-
-      // Remove any leftover legacy appCompras_settings document in development DB
-      try {
-        const legacyDevRef = doc(targetDb, LEGACY_SETTINGS_COLLECTION, uid);
-        const legacyDevSnap = await getDoc(legacyDevRef);
-        if (legacyDevSnap.exists()) {
-          await deleteDoc(legacyDevRef);
-        }
-      } catch {
-        // Ignore if legacy collection is already clean or inaccessible
       }
     },
     formatSummary: ({ counts, targetDbId, sourceDbId }) =>

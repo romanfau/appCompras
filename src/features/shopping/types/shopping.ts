@@ -66,7 +66,6 @@ export interface UserSettingsPresence {
 
 export interface UserSettingsSnapshotMeta {
   exists: boolean;
-  hasLegacyDefaultSort: boolean;
   needsBackfill: boolean;
   present: UserSettingsPresence;
 }
