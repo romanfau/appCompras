@@ -1,9 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { BookOpen, Pencil, Search, Star, Trash2, X } from 'lucide-react';
-import { ConfirmDialog } from '../../../../core/components/ConfirmDialog';
+import { useEscapeKey } from '../../../../core/hooks/useEscapeKey';
 import {
   FIELD_LIMITS,
-  type CatalogProduct,
   type ShoppingList,
 } from '../../types/shopping';
 import { useShoppingStore } from '../../store/useShoppingStore';
@@ -27,7 +26,9 @@ export const CatalogManagerSection: React.FC = () => {
   const catalogSort = getSortMode('catalog');
   const [editingProdId, setEditingProdId] = useState<string | null>(null);
   const [editProdName, setEditProdName] = useState('');
-  const [deletingProd, setDeletingProd] = useState<CatalogProduct | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  useEscapeKey(Boolean(confirmDeleteId), () => setConfirmDeleteId(null));
 
   const activeListsByProduct = useMemo(() => {
     const listMap = new Map(lists.map((l) => [l.id, l]));
@@ -124,12 +125,17 @@ export const CatalogManagerSection: React.FC = () => {
           <ul className="divide-y divide-slate-100 max-h-[360px] overflow-y-auto">
             {filteredCatalog.map((prod) => {
               const isEditing = editingProdId === prod.id;
+              const isConfirmingDelete = confirmDeleteId === prod.id;
               const activeInLists = activeListsByProduct.get(prod.id) ?? [];
 
               return (
                 <li
                   key={prod.id}
-                  className="px-3.5 py-2 flex items-center justify-between gap-2 hover:bg-slate-50/70"
+                  className={`px-3.5 py-2 transition-colors ${
+                    isConfirmingDelete
+                      ? 'bg-rose-50/70'
+                      : 'flex items-center justify-between gap-2 hover:bg-slate-50/70'
+                  }`}
                 >
                   {isEditing ? (
                     <form
@@ -165,6 +171,39 @@ export const CatalogManagerSection: React.FC = () => {
                         Cancelar
                       </button>
                     </form>
+                  ) : isConfirmingDelete ? (
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-xs sm:text-sm font-bold text-rose-900">
+                          ¿Eliminar «{prod.name}» definitivamente?
+                        </p>
+                        <p className="text-[11px] text-rose-700/90 leading-snug">
+                          {activeInLists.length > 0
+                            ? `Se borrará del catálogo, Favoritos y ${activeInLists.length} ${activeInLists.length === 1 ? 'lista pendiente' : 'listas pendientes'}.`
+                            : 'Se borrará del catálogo y de Favoritos (no se puede deshacer).'}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            setConfirmDeleteId(null);
+                            await deleteProductPermanently(prod.id);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg bg-rose-600 hover:bg-rose-500 px-3 py-1.5 text-xs font-bold text-white shadow-2xs transition-colors cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Eliminar</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
+                        >
+                          Cancelar
+                        </button>
+                      </div>
+                    </div>
                   ) : (
                     <>
                       <div className="min-w-0 flex-1">
@@ -195,6 +234,7 @@ export const CatalogManagerSection: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => {
+                            setConfirmDeleteId(null);
                             setEditingProdId(prod.id);
                             setEditProdName(prod.name);
                           }}
@@ -205,7 +245,10 @@ export const CatalogManagerSection: React.FC = () => {
                         </button>
                         <button
                           type="button"
-                          onClick={() => setDeletingProd(prod)}
+                          onClick={() => {
+                            setEditingProdId(null);
+                            setConfirmDeleteId(prod.id);
+                          }}
                           aria-label={`Eliminar definitivamente ${prod.name}`}
                           className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
                         >
@@ -220,20 +263,6 @@ export const CatalogManagerSection: React.FC = () => {
           </ul>
         )}
       </div>
-
-      <ConfirmDialog
-        open={Boolean(deletingProd)}
-        title={`¿Eliminar "${deletingProd?.name ?? ''}" definitivamente?`}
-        description="Se borrará por completo del catálogo, de Favoritos y de cualquier lista donde esté pendiente. Esta acción no se puede deshacer."
-        confirmLabel="Eliminar definitivamente"
-        onCancel={() => setDeletingProd(null)}
-        onConfirm={async () => {
-          if (!deletingProd) return;
-          const id = deletingProd.id;
-          setDeletingProd(null);
-          await deleteProductPermanently(id);
-        }}
-      />
     </div>
   );
 };

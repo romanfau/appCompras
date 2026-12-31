@@ -10,6 +10,7 @@ import {
   registerAccentPersistenceHandler,
   syncAccentPresetFromCloud,
 } from '../../../core/theme/accentThemes';
+import { subscribeCrossTabStorage } from '../../../core/sync/offlineLwwQueue';
 import { SHOPPING_COLLECTIONS } from '../config/collections';
 import type {
   HistorySortMode,
@@ -26,6 +27,7 @@ import {
   areStringArraysEqual,
   buildCompletePreferenceFields,
   getSavedAddListIds,
+  LAST_ADD_LISTS_STORAGE_KEY,
   loadLocalFallbackPreferences,
   loadSortPrefsMap,
   resolveHistorySortMode,
@@ -36,6 +38,7 @@ import {
   saveAddListIds,
   saveLastView,
   saveSortPrefsMap,
+  SORT_PREFS_STORAGE_KEY,
   type UserSettingsPreferenceFields,
 } from '../utils/viewPrefs';
 
@@ -222,6 +225,29 @@ export function useSyncedPreferences({
       return cloudSettings.lastAddListIds;
     });
   }, [cloudSettingsMeta.present.lastAddListIds, cloudSettings.lastAddListIds]);
+
+  // 4. Cross-tab storage sync for sort preferences & last-add locations
+  useEffect(() => {
+    return subscribeCrossTabStorage(
+      [SORT_PREFS_STORAGE_KEY, LAST_ADD_LISTS_STORAGE_KEY],
+      (changedKey) => {
+        if (changedKey === null || changedKey === SORT_PREFS_STORAGE_KEY) {
+          const nextSortPrefs = loadSortPrefsMap();
+          setSortPrefsState((prev) => {
+            if (areSortPrefsEqual(prev, nextSortPrefs)) return prev;
+            sortPrefsRef.current = nextSortPrefs;
+            return nextSortPrefs;
+          });
+        }
+        if (changedKey === null || changedKey === LAST_ADD_LISTS_STORAGE_KEY) {
+          const nextAddLists = getSavedAddListIds();
+          setLastAddListIdsState((prev) =>
+            areStringArraysEqual(prev, nextAddLists) ? prev : nextAddLists
+          );
+        }
+      }
+    );
+  }, []);
 
   const getSortMode = useCallback(
     (scopeKey: string, fallback: SortMode = 'updatedAt'): SortMode =>

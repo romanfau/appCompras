@@ -1,11 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, Check, Pencil, Plus, Store, Trash2 } from 'lucide-react';
-import { ConfirmDialog } from '../../../../core/components/ConfirmDialog';
+import { useEscapeKey } from '../../../../core/hooks/useEscapeKey';
 import {
   FIELD_LIMITS,
   LOCATION_COLORS,
   pickNextLocationColor,
-  type ShoppingList,
 } from '../../types/shopping';
 import { useShoppingStore } from '../../store/useShoppingStore';
 import { LocationColorPicker } from '../LocationColorPicker';
@@ -83,7 +82,9 @@ export const LocationsManagerSection: React.FC = () => {
   const [editingLocId, setEditingLocId] = useState<string | null>(null);
   const [editLocName, setEditLocName] = useState('');
   const [editLocColor, setEditLocColor] = useState(LOCATION_COLORS[0].hex);
-  const [deletingLoc, setDeletingLoc] = useState<ShoppingList | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  useEscapeKey(Boolean(confirmDeleteId), () => setConfirmDeleteId(null));
 
   const entryCountByList = useMemo(() => {
     const map = new Map<string, number>();
@@ -95,6 +96,7 @@ export const LocationsManagerSection: React.FC = () => {
 
   const handleStartCreate = () => {
     setEditingLocId(null);
+    setConfirmDeleteId(null);
     setNewLocName('');
     setNewLocColor(pickNextLocationColor(lists.map((l) => l.color)));
     setIsCreating(true);
@@ -152,12 +154,15 @@ export const LocationsManagerSection: React.FC = () => {
           {lists.map((loc, idx) => {
             const count = entryCountByList.get(loc.id) ?? 0;
             const isEditing = editingLocId === loc.id;
+            const isConfirmingDelete = confirmDeleteId === loc.id;
 
             return (
               <li
                 key={loc.id}
                 style={{ borderLeft: `5px solid ${isEditing ? editLocColor : loc.color}` }}
-                className="bg-white first:rounded-t-xl last:rounded-b-xl px-3.5 py-2.5"
+                className={`first:rounded-t-xl last:rounded-b-xl px-3.5 py-2.5 transition-colors ${
+                  isConfirmingDelete ? 'bg-rose-50/70' : 'bg-white'
+                }`}
               >
                 {isEditing ? (
                   <LocationInlineForm
@@ -177,6 +182,39 @@ export const LocationsManagerSection: React.FC = () => {
                       if (ok) setEditingLocId(null);
                     }}
                   />
+                ) : isConfirmingDelete ? (
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-xs sm:text-sm font-bold text-rose-900">
+                        ¿Eliminar «{loc.name}»?
+                      </p>
+                      <p className="text-[11px] text-rose-700/90 leading-snug">
+                        {count > 0
+                          ? `Quitará ${count} ${count === 1 ? 'pendiente' : 'pendientes'} de esta lista (el catálogo se conserva).`
+                          : 'Los productos del catálogo se conservarán.'}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          setConfirmDeleteId(null);
+                          await deleteList(loc.id);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg bg-rose-600 hover:bg-rose-500 px-3 py-1.5 text-xs font-bold text-white shadow-2xs transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Eliminar</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(null)}
+                        className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
+                      >
+                        Cancelar
+                      </button>
+                    </div>
+                  </div>
                 ) : (
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2.5 min-w-0">
@@ -219,6 +257,7 @@ export const LocationsManagerSection: React.FC = () => {
                         type="button"
                         onClick={() => {
                           setIsCreating(false);
+                          setConfirmDeleteId(null);
                           setEditingLocId(loc.id);
                           setEditLocName(loc.name);
                           setEditLocColor(loc.color);
@@ -230,7 +269,11 @@ export const LocationsManagerSection: React.FC = () => {
                       </button>
                       <button
                         type="button"
-                        onClick={() => setDeletingLoc(loc)}
+                        onClick={() => {
+                          setIsCreating(false);
+                          setEditingLocId(null);
+                          setConfirmDeleteId(loc.id);
+                        }}
                         aria-label={`Eliminar ${loc.name}`}
                         className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
                       >
@@ -267,24 +310,6 @@ export const LocationsManagerSection: React.FC = () => {
           Todavía no tienes ubicaciones. Pulsa «+ Nueva ubicación» para crear la primera.
         </div>
       )}
-
-      <ConfirmDialog
-        open={Boolean(deletingLoc)}
-        title={`¿Eliminar la ubicación "${deletingLoc?.name ?? ''}"?`}
-        description={
-          deletingLoc && (entryCountByList.get(deletingLoc.id) ?? 0) > 0
-            ? `Esta lista tiene ${entryCountByList.get(deletingLoc.id)} productos pendientes que dejarán de mostrarse en ella. Los productos seguirán guardados en tu catálogo.`
-            : 'Se eliminará esta ubicación. Los productos del catálogo no se verán afectados.'
-        }
-        confirmLabel="Eliminar ubicación"
-        onCancel={() => setDeletingLoc(null)}
-        onConfirm={async () => {
-          if (!deletingLoc) return;
-          const id = deletingLoc.id;
-          setDeletingLoc(null);
-          await deleteList(id);
-        }}
-      />
     </div>
   );
 };

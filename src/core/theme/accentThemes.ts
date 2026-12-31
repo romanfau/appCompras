@@ -1,4 +1,5 @@
 import { APP_CONFIG } from '../config/appConfig';
+import { subscribeCrossTabStorage } from '../sync/offlineLwwQueue';
 import { syncDynamicAppIcon } from './dynamicAppIcon';
 
 export type AccentPresetId =
@@ -232,13 +233,14 @@ export function findAccentPresetByHex(hex: string): AccentPresetId | null {
   return null;
 }
 
-const ACCENT_STORAGE_KEY = `${APP_CONFIG.storagePrefix}accent_preset_v1`;
+export const ACCENT_STORAGE_KEY = `${APP_CONFIG.storagePrefix}accent_preset_v1`;
 
 type ThemeListener = () => void;
 type AccentPersistenceHandler = (preset: AccentPresetId) => void;
 
 const listeners = new Set<ThemeListener>();
 let persistenceHandler: AccentPersistenceHandler | null = null;
+let crossTabListenerAttached = false;
 
 function emitChange(): void {
   listeners.forEach((fn) => fn());
@@ -302,6 +304,14 @@ export function applyAccentPreset(preset: AccentPresetId): void {
 export function initAccentTheme(): AccentPresetId {
   const preset = getStoredAccentPreset();
   applyAccentPreset(preset);
+  if (!crossTabListenerAttached && typeof window !== 'undefined') {
+    crossTabListenerAttached = true;
+    subscribeCrossTabStorage([ACCENT_STORAGE_KEY], () => {
+      const synced = getStoredAccentPreset();
+      applyAccentPreset(synced);
+      emitChange();
+    });
+  }
   return preset;
 }
 

@@ -507,3 +507,70 @@ test('AddProductSheet and EditEntryModal both share LocationChipsSelector with o
   }
 });
 
+test('Settings location and catalog managers use inline delete confirmations instead of modal ConfirmDialog', () => {
+  for (const relPath of [
+    'src/features/shopping/components/settings/LocationsManagerSection.tsx',
+    'src/features/shopping/components/settings/CatalogManagerSection.tsx',
+  ]) {
+    const content = fs.readFileSync(path.join(ROOT, relPath), 'utf8');
+    assert.ok(
+      !content.includes('ConfirmDialog'),
+      `${relPath} must confirm deletions inline rather than opening modal ConfirmDialog`
+    );
+    assert.ok(
+      content.includes('confirmDeleteId'),
+      `${relPath} must manage inline delete confirmation state`
+    );
+  }
+});
+
+test('PWA install button is removed from Settings and header while keeping the iOS/Android text guide', () => {
+  const installBtnPath = path.join(ROOT, 'src/core/components/PWAInstallButton.tsx');
+  assert.ok(
+    !fs.existsSync(installBtnPath),
+    'Unused PWAInstallButton.tsx component must be removed'
+  );
+
+  const subcardText = fs.readFileSync(
+    path.join(ROOT, 'src/core/components/settings/AppearanceAndInstallSubcard.tsx'),
+    'utf8'
+  );
+  assert.ok(!subcardText.includes('PWAInstallButton'));
+  assert.ok(subcardText.includes('Añadir a pantalla de inicio'));
+
+  const coreLayoutText = fs.readFileSync(
+    path.join(ROOT, 'src/core/components/CoreLayout.tsx'),
+    'utf8'
+  );
+  assert.ok(!coreLayoutText.includes('PWAInstallButton'));
+});
+
+test('LWW offline queue and cross-tab storage synchronization are wired in core and shopping layers', () => {
+  const accentText = fs.readFileSync(path.join(ROOT, 'src/core/theme/accentThemes.ts'), 'utf8');
+  assert.ok(
+    accentText.includes('subscribeCrossTabStorage'),
+    'accentThemes.ts must synchronize accent changes across open browser tabs via storage events'
+  );
+
+  const prefsText = fs.readFileSync(
+    path.join(ROOT, 'src/features/shopping/hooks/useSyncedPreferences.ts'),
+    'utf8'
+  );
+  assert.ok(
+    prefsText.includes('subscribeCrossTabStorage'),
+    'useSyncedPreferences.ts must synchronize mirrored preferences across tabs via storage events'
+  );
+
+  const storeText = fs.readFileSync(
+    path.join(ROOT, 'src/features/shopping/store/useShoppingStore.tsx'),
+    'utf8'
+  );
+  assert.ok(
+    storeText.includes('flushShoppingOfflineQueue') &&
+      storeText.includes('applyOfflineMutationsToState') &&
+      storeText.includes('subscribeCrossTabStorage'),
+    'useShoppingStore.tsx must wire LWW offline queue replay, optimistic projection, and cross-tab storage sync'
+  );
+});
+
+

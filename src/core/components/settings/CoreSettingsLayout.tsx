@@ -1,5 +1,8 @@
 import React from 'react';
-import { AccountAndSystemCard } from './AccountAndSystemCard';
+import {
+  AccountAndSystemCard,
+  type OfflineQueueStatusConfig,
+} from './AccountAndSystemCard';
 import { BackupAndDevToolsCard, type BackupAndDevToolsCardProps } from './BackupAndDevToolsCard';
 
 export { SettingsSection, type SettingsSectionProps } from './SettingsSection';
@@ -9,6 +12,8 @@ export interface CoreSettingsLayoutProps {
   title?: string;
   /** Optional Firestore collection names displayed in the Account & App card. */
   collections?: readonly string[];
+  /** Optional LWW offline queue status & manual sync trigger. */
+  offlineQueue?: OfflineQueueStatusConfig;
   /**
    * Optional app-specific management cards placed between the Account/App card
    * and the final Backup & Maintenance card.
@@ -23,13 +28,14 @@ export interface CoreSettingsLayoutProps {
 
 /**
  * Reusable 3-tier template layout for the Settings tab (unnumbered cards):
- *   - Account, App Identity, System Status, Firebase Info, Accent Theme & PWA Install.
+ *   - Account, App Identity, System Status, Firebase Info, LWW Offline Queue, Accent Theme & PWA Guide.
  *   - App-specific domain management card(s).
  *   - JSON Backup & Dev-only Maintenance Tools.
  */
 export const CoreSettingsLayout: React.FC<CoreSettingsLayoutProps> = ({
   title = 'Configuración',
   collections = [],
+  offlineQueue,
   sections = [],
   backup,
 }) => {
@@ -42,7 +48,7 @@ export const CoreSettingsLayout: React.FC<CoreSettingsLayoutProps> = ({
       </div>
 
       <div className="space-y-3.5 sm:space-y-4">
-        <AccountAndSystemCard collections={collections} />
+        <AccountAndSystemCard collections={collections} offlineQueue={offlineQueue} />
 
         {sections.map((renderSection, index) => (
           <React.Fragment key={index}>{renderSection()}</React.Fragment>

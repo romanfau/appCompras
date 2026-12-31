@@ -19,6 +19,9 @@ export const SettingsView: React.FC = () => {
   const {
     lists,
     products,
+    offlinePendingCount,
+    isSyncingOfflineQueue,
+    syncOfflineQueueNow,
     exportBackupJson,
     inspectBackupJson,
     importBackupJson,
@@ -31,6 +34,11 @@ export const SettingsView: React.FC = () => {
   return (
     <CoreSettingsLayout
       collections={COLLECTION_LIST}
+      offlineQueue={{
+        pendingCount: offlinePendingCount,
+        isSyncing: isSyncingOfflineQueue,
+        onSyncNow: syncOfflineQueueNow,
+      }}
       sections={[
         () => (
           <SettingsSection

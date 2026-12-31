@@ -1,7 +1,6 @@
 import React from 'react';
 import { Check, Palette, RotateCcw, Smartphone } from 'lucide-react';
 import { useAccentTheme } from '../../hooks/useAccentTheme';
-import { PWAInstallButton } from '../PWAInstallButton';
 
 /**
  * Reusable Settings subcard: local accent theme picker (live CSS palette +
@@ -75,7 +74,7 @@ export const AppearanceAndInstallSubcard: React.FC = () => {
         </div>
       </div>
 
-      <div className="pt-3 border-t border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="pt-3 border-t border-slate-200/80">
         <div className="space-y-1 text-xs text-slate-600 leading-relaxed">
           <div className="flex items-center gap-1.5 font-bold text-slate-800">
             <Smartphone className="w-3.5 h-3.5 text-accent-600 shrink-0" />
@@ -90,9 +89,6 @@ export const AppearanceAndInstallSubcard: React.FC = () => {
               <strong>Android (Chrome):</strong> Menú <em>⋮</em> → <em>Instalar aplicación</em>
             </p>
           </div>
-        </div>
-        <div className="shrink-0">
-          <PWAInstallButton />
         </div>
       </div>
     </div>

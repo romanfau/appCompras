@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   doc,
+  enableNetwork,
   serverTimestamp,
   setDoc,
   Timestamp,
@@ -9,6 +10,7 @@ import {
 } from 'firebase/firestore';
 import {
   db,
+  firestoreDatabaseId,
   handleFirestoreError,
   isDevDatabase,
   isFirebaseConfigured,
@@ -23,11 +25,17 @@ import {
   type BatchWriteOp,
 } from '../../../core/firebase/firestoreHelpers';
 import { useAppCore } from '../../../core/store/useAppCore';
+import {
+  enqueueLwwMutation,
+  readLwwQueue,
+  subscribeCrossTabStorage,
+} from '../../../core/sync/offlineLwwQueue';
 import { SHOPPING_COLLECTIONS } from '../config/collections';
 import { useShoppingSubscriptions } from '../hooks/useShoppingSubscriptions';
 import { useSyncedPreferences } from '../hooks/useSyncedPreferences';
 import { importShoppingBackupToFirestore } from '../services/backupImportService';
 import { buildBackupJson, inspectShoppingBackupJson } from '../services/backupService';
+import { flushShoppingOfflineQueue } from '../services/offlineSyncService';
 import { syncProductionToDevelopment } from '../services/prodToDevSync';
 import { seedShoppingSampleData } from '../services/sampleDataService';
 import {
@@ -50,6 +58,14 @@ import {
   sanitizeQuantity,
 } from '../utils/normalize';
 import { planEntryLocationsUpdate } from '../utils/entryLocations';
+import {
+  applyOfflineMutationsToState,
+  buildOfflineQueueLockKey,
+  buildOfflineQueueStorageKey,
+  compactShoppingQueue,
+  createOfflineMutationId,
+  type ShoppingOfflineMutation,
+} from '../utils/offlineQueue';
 import { buildCompletePreferenceFields, loadLocalFallbackPreferences } from '../utils/viewPrefs';
 
 export interface AddProductInput {
@@ -98,6 +114,11 @@ interface ShoppingContextValue {
   isInitialCloudViewReady: boolean;
   saveLastViewPreference: (view: PersistedView) => void;
 
+  // Offline LWW queue status & manual sync
+  offlinePendingCount: number;
+  isSyncingOfflineQueue: boolean;
+  syncOfflineQueueNow: () => Promise<void>;
+
   // Backup & Dev-only tools
   exportBackupJson: () => string;
   inspectBackupJson: typeof inspectShoppingBackupJson;
@@ -130,12 +151,66 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   } = useAppCore();
 
   const [isSyncingProdToDev, setIsSyncingProdToDev] = useState(false);
+  const [offlineQueue, setOfflineQueue] = useState<ShoppingOfflineMutation[]>([]);
+  const [isSyncingOfflineQueue, setIsSyncingOfflineQueue] = useState(false);
+  const [onlineSignalEpoch, setOnlineSignalEpoch] = useState(0);
 
   const seedingRef = useRef<boolean>(false);
   const syncRunningRef = useRef<boolean>(false);
+  const flushingQueueRef = useRef<boolean>(false);
+  const tabOwnerIdRef = useRef<string>(createOfflineMutationId());
+
+  const offlineQueueKey = useMemo(
+    () => (user ? buildOfflineQueueStorageKey(firestoreDatabaseId, user.uid) : null),
+    [user]
+  );
+  const offlineLockKey = useMemo(
+    () => (user ? buildOfflineQueueLockKey(firestoreDatabaseId, user.uid) : null),
+    [user]
+  );
+
+  const isClientOffline = () => typeof navigator !== 'undefined' && !navigator.onLine;
+
+  const enqueueOffline = useCallback(
+    (mutation: ShoppingOfflineMutation) => {
+      if (!offlineQueueKey) return;
+      const updated = enqueueLwwMutation(offlineQueueKey, mutation, compactShoppingQueue);
+      setOfflineQueue(updated);
+    },
+    [offlineQueueKey]
+  );
 
   const handleUserSignedOut = useCallback(() => {
     seedingRef.current = false;
+    setOfflineQueue([]);
+  }, []);
+
+  // Load persisted LWW offline queue & sync changes across open browser tabs via storage events
+  useEffect(() => {
+    if (!offlineQueueKey) {
+      setOfflineQueue([]);
+      return;
+    }
+    setOfflineQueue(readLwwQueue<ShoppingOfflineMutation>(offlineQueueKey));
+    return subscribeCrossTabStorage([offlineQueueKey], () => {
+      setOfflineQueue(readLwwQueue<ShoppingOfflineMutation>(offlineQueueKey));
+    });
+  }, [offlineQueueKey]);
+
+  // Surface pending LWW offline queue writes to global connectivity status & sign-out guards
+  useEffect(() => {
+    reportSyncMeta('offline_lww_queue', {
+      hasPendingWrites: offlineQueue.length > 0,
+      isFromCache: offlineQueue.length > 0,
+    });
+  }, [offlineQueue.length, reportSyncMeta]);
+
+  // Trigger reconnection replay immediately when browser regains connectivity
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleOnline = () => setOnlineSignalEpoch((prev) => prev + 1);
+    window.addEventListener('online', handleOnline);
+    return () => window.removeEventListener('online', handleOnline);
   }, []);
 
   const {
@@ -155,6 +230,151 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     resetSyncMeta,
     onUserSignedOut: handleUserSignedOut,
   });
+
+  // Flush queued LWW offline mutations against fresh server state once online
+  useEffect(() => {
+    if (!isFirebaseConfigured || !user || !db || !offlineQueueKey || !offlineLockKey) return;
+    if (offlineQueue.length === 0) return;
+    if (databaseRestoring || syncRunningRef.current || flushingQueueRef.current) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+    if (
+      !serverSyncedFlags.lists ||
+      !serverSyncedFlags.products ||
+      !serverSyncedFlags.entries
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+    flushingQueueRef.current = true;
+    setIsSyncingOfflineQueue(true);
+
+    void flushShoppingOfflineQueue({
+      db,
+      uid: user.uid,
+      storageKey: offlineQueueKey,
+      lockKey: offlineLockKey,
+      ownerId: tabOwnerIdRef.current,
+      onQueueChanged: (remaining) => {
+        if (!cancelled) {
+          setOfflineQueue(remaining);
+        }
+      },
+    })
+      .then((summary) => {
+        if (cancelled) return;
+        if (summary.skippedStale > 0) {
+          pushToast(
+            {
+              message:
+                summary.skippedStale === 1
+                  ? 'Resolución LWW: 1 cambio sin conexión se omitió porque existía una edición más reciente en la nube.'
+                  : `Resolución LWW: ${summary.skippedStale} cambios sin conexión se omitieron por existir ediciones más recientes en la nube.`,
+              tone: 'warning',
+            },
+            5500
+          );
+        }
+      })
+      .finally(() => {
+        flushingQueueRef.current = false;
+        setIsSyncingOfflineQueue(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    user,
+    offlineQueueKey,
+    offlineLockKey,
+    offlineQueue.length,
+    databaseRestoring,
+    onlineSignalEpoch,
+    serverSyncedFlags.lists,
+    serverSyncedFlags.products,
+    serverSyncedFlags.entries,
+    pushToast,
+  ]);
+
+  const syncOfflineQueueNow = useCallback(async () => {
+    if (!isFirebaseConfigured || !user || !db || !offlineQueueKey || !offlineLockKey) return;
+    if (isClientOffline()) {
+      pushToast({
+        message: 'Sin conexión a internet. Los cambios se sincronizarán al recuperar cobertura.',
+        tone: 'warning',
+      });
+      return;
+    }
+    if (flushingQueueRef.current) return;
+
+    const currentQueue = readLwwQueue<ShoppingOfflineMutation>(offlineQueueKey);
+    setOfflineQueue(currentQueue);
+
+    flushingQueueRef.current = true;
+    setIsSyncingOfflineQueue(true);
+    try {
+      await enableNetwork(db).catch(() => {
+        // Ignore if network is already active
+      });
+
+      if (currentQueue.length === 0) {
+        if (databaseRestoring) {
+          retryConnection();
+        }
+        pushToast({
+          message: 'Cola offline Last-Write-Wins al día. No hay cambios pendientes.',
+          tone: 'neutral',
+        });
+        return;
+      }
+
+      const summary = await flushShoppingOfflineQueue({
+        db,
+        uid: user.uid,
+        storageKey: offlineQueueKey,
+        lockKey: offlineLockKey,
+        ownerId: tabOwnerIdRef.current,
+        onQueueChanged: (remaining) => setOfflineQueue(remaining),
+      });
+
+      if (summary.abortedOffline) {
+        pushToast({
+          message: 'No se pudo completar la sincronización por falta de conexión.',
+          tone: 'warning',
+        });
+      } else if (!summary.acquiredLock) {
+        pushToast({
+          message: 'Otra pestaña ya está sincronizando la cola offline.',
+          tone: 'neutral',
+        });
+      } else if (summary.skippedStale > 0) {
+        pushToast(
+          {
+            message: `Sincronización LWW completada: ${summary.applied} aplicado(s) y ${summary.skippedStale} omitido(s) por edición más reciente en la nube.`,
+            tone: 'warning',
+          },
+          5500
+        );
+      } else if (summary.applied > 0) {
+        pushToast({
+          message:
+            summary.applied === 1
+              ? 'Sincronizado 1 cambio pendiente con Firebase.'
+              : `Sincronizados ${summary.applied} cambios pendientes con Firebase.`,
+          tone: 'success',
+        });
+      } else {
+        pushToast({
+          message: 'Cola offline Last-Write-Wins verificada y al día.',
+          tone: 'neutral',
+        });
+      }
+    } finally {
+      flushingQueueRef.current = false;
+      setIsSyncingOfflineQueue(false);
+    }
+  }, [user, offlineQueueKey, offlineLockKey, databaseRestoring, retryConnection, pushToast]);
 
   const cloudSettingsRef = useRef(cloudSettings);
   cloudSettingsRef.current = cloudSettings;
@@ -265,13 +485,23 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setDatabaseRestoring,
   ]);
 
-  const lists = useMemo(
-    () => [...cloudLists].sort((a, b) => a.order - b.order || a.createdAt - b.createdAt),
-    [cloudLists]
+  const effectiveState = useMemo(
+    () =>
+      applyOfflineMutationsToState(
+        { lists: cloudLists, products: cloudProducts, entries: cloudEntries },
+        offlineQueue,
+        user?.uid ?? ''
+      ),
+    [cloudLists, cloudProducts, cloudEntries, offlineQueue, user?.uid]
   );
 
-  const products = cloudProducts;
-  const entries = cloudEntries;
+  const lists = useMemo(
+    () => [...effectiveState.lists].sort((a, b) => a.order - b.order || a.createdAt - b.createdAt),
+    [effectiveState.lists]
+  );
+
+  const products = effectiveState.products;
+  const entries = effectiveState.entries;
   const isLoadingData =
     Boolean(user) &&
     (!cloudLoadedFlags.lists || !cloudLoadedFlags.products || !cloudLoadedFlags.entries);
@@ -322,32 +552,48 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
       const listId = makeSafeId('lst', user.uid);
       const now = Date.now();
-      await commitFirestoreWrite(
-        setDoc(doc(db, SHOPPING_COLLECTIONS.LISTS, listId), {
-          id: listId,
-          ownerId: user.uid,
+      const orderInt = Math.floor(nextOrder);
+
+      if (isClientOffline()) {
+        enqueueOffline({
+          id: createOfflineMutationId(),
+          entityKey: `list:${listId}`,
+          clientTimestamp: now,
+          type: 'create_list',
+          listId,
           name,
           color,
-          order: Math.floor(nextOrder),
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        }),
-        OperationType.CREATE,
-        `${SHOPPING_COLLECTIONS.LISTS}/${listId}`,
-        handleAsyncSyncError
-      );
+          order: orderInt,
+        });
+      } else {
+        await commitFirestoreWrite(
+          setDoc(doc(db, SHOPPING_COLLECTIONS.LISTS, listId), {
+            id: listId,
+            ownerId: user.uid,
+            name,
+            color,
+            order: orderInt,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          }),
+          OperationType.CREATE,
+          `${SHOPPING_COLLECTIONS.LISTS}/${listId}`,
+          handleAsyncSyncError
+        );
+      }
+
       pushToast({ message: `Ubicación "${name}" creada.`, tone: 'success' });
       return {
         id: listId,
         ownerId: user.uid,
         name,
         color,
-        order: nextOrder,
+        order: orderInt,
         createdAt: now,
         updatedAt: now,
       };
     },
-    [lists, user, pushToast, handleAsyncSyncError]
+    [lists, user, enqueueOffline, pushToast, handleAsyncSyncError]
   );
 
   const updateList = useCallback(
@@ -372,20 +618,32 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const nextColor =
         updates.color !== undefined ? sanitizeHexColor(updates.color) : target.color;
 
-      await commitFirestoreWrite(
-        updateDoc(doc(db, SHOPPING_COLLECTIONS.LISTS, listId), {
+      if (isClientOffline()) {
+        enqueueOffline({
+          id: createOfflineMutationId(),
+          entityKey: `list:${listId}`,
+          clientTimestamp: Date.now(),
+          type: 'update_list',
+          listId,
           name: nextName,
           color: nextColor,
-          updatedAt: serverTimestamp(),
-        }),
-        OperationType.UPDATE,
-        `${SHOPPING_COLLECTIONS.LISTS}/${listId}`,
-        handleAsyncSyncError
-      );
+        });
+      } else {
+        await commitFirestoreWrite(
+          updateDoc(doc(db, SHOPPING_COLLECTIONS.LISTS, listId), {
+            name: nextName,
+            color: nextColor,
+            updatedAt: serverTimestamp(),
+          }),
+          OperationType.UPDATE,
+          `${SHOPPING_COLLECTIONS.LISTS}/${listId}`,
+          handleAsyncSyncError
+        );
+      }
       pushToast({ message: `Ubicación "${nextName}" actualizada.`, tone: 'success' });
       return true;
     },
-    [lists, user, pushToast, handleAsyncSyncError]
+    [lists, user, enqueueOffline, pushToast, handleAsyncSyncError]
   );
 
   const reorderList = useCallback(
@@ -398,6 +656,17 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
       const reordered = [...lists];
       [reordered[idx], reordered[swapIdx]] = [reordered[swapIdx], reordered[idx]];
+
+      if (isClientOffline()) {
+        enqueueOffline({
+          id: createOfflineMutationId(),
+          entityKey: 'lists:order',
+          clientTimestamp: Date.now(),
+          type: 'reorder_lists',
+          orders: reordered.map((item, index) => ({ listId: item.id, order: index })),
+        });
+        return;
+      }
 
       const ops: BatchWriteOp[] = [];
       reordered.forEach((item, index) => {
@@ -416,7 +685,7 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         onAsyncError: handleAsyncSyncError,
       });
     },
-    [lists, user, handleAsyncSyncError]
+    [lists, user, enqueueOffline, handleAsyncSyncError]
   );
 
   const deleteList = useCallback(
@@ -425,24 +694,34 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const target = lists.find((l) => l.id === listId);
       if (!target) return;
 
-      const ops: BatchWriteOp[] = [
-        ...entries
-          .filter((e) => e.listId === listId)
-          .map(
-            (e): BatchWriteOp =>
-              (batch) => batch.delete(doc(db!, SHOPPING_COLLECTIONS.ENTRIES, e.id))
-          ),
-        (batch) => batch.delete(doc(db!, SHOPPING_COLLECTIONS.LISTS, listId)),
-      ];
+      if (isClientOffline()) {
+        enqueueOffline({
+          id: createOfflineMutationId(),
+          entityKey: `list:${listId}`,
+          clientTimestamp: Date.now(),
+          type: 'delete_list',
+          listId,
+        });
+      } else {
+        const ops: BatchWriteOp[] = [
+          ...entries
+            .filter((e) => e.listId === listId)
+            .map(
+              (e): BatchWriteOp =>
+                (batch) => batch.delete(doc(db!, SHOPPING_COLLECTIONS.ENTRIES, e.id))
+            ),
+          (batch) => batch.delete(doc(db!, SHOPPING_COLLECTIONS.LISTS, listId)),
+        ];
 
-      await commitChunkedBatches(db, ops, {
-        operationType: OperationType.DELETE,
-        path: `${SHOPPING_COLLECTIONS.LISTS}/${listId}`,
-        onAsyncError: handleAsyncSyncError,
-      });
+        await commitChunkedBatches(db, ops, {
+          operationType: OperationType.DELETE,
+          path: `${SHOPPING_COLLECTIONS.LISTS}/${listId}`,
+          onAsyncError: handleAsyncSyncError,
+        });
+      }
       pushToast({ message: `Ubicación "${target.name}" eliminada.`, tone: 'neutral' });
     },
-    [lists, entries, user, pushToast, handleAsyncSyncError]
+    [lists, entries, user, enqueueOffline, pushToast, handleAsyncSyncError]
   );
 
   // =========================================================================
@@ -498,54 +777,75 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         }
       }
 
-      const batch = writeBatch(db);
-      let hasWrites = false;
-
-      if (!existingProduct) {
-        batch.set(doc(db, SHOPPING_COLLECTIONS.PRODUCTS, resolvedProductId), {
-          id: resolvedProductId,
-          ownerId: user.uid,
-          name: cleanedName,
-          normalizedName: normalized,
-          isFavorite: Boolean(input.isFavorite),
-          lastCheckedAt: null,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-        hasWrites = true;
-      } else if (
+      const shouldCreateProduct = !existingProduct;
+      const shouldUpdateFavorite =
+        Boolean(existingProduct) &&
         input.isFavorite !== undefined &&
-        input.isFavorite !== existingProduct.isFavorite
-      ) {
-        batch.update(doc(db, SHOPPING_COLLECTIONS.PRODUCTS, resolvedProductId), {
-          isFavorite: input.isFavorite,
-          updatedAt: serverTimestamp(),
-        });
-        hasWrites = true;
-      }
+        input.isFavorite !== existingProduct?.isFavorite;
+      const hasAnyMutation = shouldCreateProduct || shouldUpdateFavorite || toCreateListIds.length > 0;
 
-      for (const listId of toCreateListIds) {
-        const entryId = makeEntryId(listId, resolvedProductId);
-        batch.set(doc(db, SHOPPING_COLLECTIONS.ENTRIES, entryId), {
-          id: entryId,
-          ownerId: user.uid,
-          listId,
-          productId: resolvedProductId,
-          quantity,
-          comment,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-        hasWrites = true;
-      }
+      if (hasAnyMutation) {
+        if (isClientOffline()) {
+          enqueueOffline({
+            id: createOfflineMutationId(),
+            entityKey: `product:${resolvedProductId}`,
+            clientTimestamp: Date.now(),
+            type: 'add_product_entries',
+            productId: resolvedProductId,
+            productName: resolvedProductName,
+            normalizedName: normalized,
+            isFavorite:
+              shouldCreateProduct
+                ? Boolean(input.isFavorite)
+                : shouldUpdateFavorite
+                  ? input.isFavorite
+                  : undefined,
+            createProductIfMissing: shouldCreateProduct,
+            listIds: toCreateListIds,
+            quantity,
+            comment,
+          });
+        } else {
+          const batch = writeBatch(db);
+          if (shouldCreateProduct) {
+            batch.set(doc(db, SHOPPING_COLLECTIONS.PRODUCTS, resolvedProductId), {
+              id: resolvedProductId,
+              ownerId: user.uid,
+              name: cleanedName,
+              normalizedName: normalized,
+              isFavorite: Boolean(input.isFavorite),
+              lastCheckedAt: null,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+          } else if (shouldUpdateFavorite) {
+            batch.update(doc(db, SHOPPING_COLLECTIONS.PRODUCTS, resolvedProductId), {
+              isFavorite: input.isFavorite,
+              updatedAt: serverTimestamp(),
+            });
+          }
 
-      if (hasWrites) {
-        await commitFirestoreWrite(
-          batch.commit(),
-          OperationType.WRITE,
-          SHOPPING_COLLECTIONS.ENTRIES,
-          handleAsyncSyncError
-        );
+          for (const listId of toCreateListIds) {
+            const entryId = makeEntryId(listId, resolvedProductId);
+            batch.set(doc(db, SHOPPING_COLLECTIONS.ENTRIES, entryId), {
+              id: entryId,
+              ownerId: user.uid,
+              listId,
+              productId: resolvedProductId,
+              quantity,
+              comment,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+          }
+
+          await commitFirestoreWrite(
+            batch.commit(),
+            OperationType.WRITE,
+            SHOPPING_COLLECTIONS.ENTRIES,
+            handleAsyncSyncError
+          );
+        }
       }
 
       if (addedListNames.length > 0 && alreadySameListNames.length === 0) {
@@ -567,12 +867,24 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
       return { ok: true, productId: resolvedProductId };
     },
-    [lists, products, entries, user, pushToast, handleAsyncSyncError]
+    [lists, products, entries, user, enqueueOffline, pushToast, handleAsyncSyncError]
   );
 
   const undoCheckOff = useCallback(
     async (snapshotEntry: ListEntry, previousLastCheckedAt: number | null) => {
       if (!user || !db) return;
+      if (isClientOffline()) {
+        enqueueOffline({
+          id: createOfflineMutationId(),
+          entityKey: `entry:${snapshotEntry.id}`,
+          clientTimestamp: Date.now(),
+          type: 'undo_check_off',
+          entry: snapshotEntry,
+          previousLastCheckedAt,
+        });
+        return;
+      }
+
       const batch = writeBatch(db);
       batch.set(doc(db, SHOPPING_COLLECTIONS.ENTRIES, snapshotEntry.id), {
         id: snapshotEntry.id,
@@ -598,7 +910,7 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         handleAsyncSyncError
       );
     },
-    [user, handleAsyncSyncError]
+    [user, enqueueOffline, handleAsyncSyncError]
   );
 
   const checkOffEntry = useCallback(
@@ -611,20 +923,32 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const list = lists.find((l) => l.id === targetEntry.listId);
       const previousLastCheckedAt = product?.lastCheckedAt ?? null;
 
-      const batch = writeBatch(db);
-      batch.delete(doc(db, SHOPPING_COLLECTIONS.ENTRIES, entryId));
-      if (product) {
-        batch.update(doc(db, SHOPPING_COLLECTIONS.PRODUCTS, product.id), {
-          lastCheckedAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
+      if (isClientOffline()) {
+        enqueueOffline({
+          id: createOfflineMutationId(),
+          entityKey: `entry:${entryId}`,
+          clientTimestamp: Date.now(),
+          type: 'check_off_entry',
+          entryId,
+          listId: targetEntry.listId,
+          productId: targetEntry.productId,
         });
+      } else {
+        const batch = writeBatch(db);
+        batch.delete(doc(db, SHOPPING_COLLECTIONS.ENTRIES, entryId));
+        if (product) {
+          batch.update(doc(db, SHOPPING_COLLECTIONS.PRODUCTS, product.id), {
+            lastCheckedAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        }
+        await commitFirestoreWrite(
+          batch.commit(),
+          OperationType.DELETE,
+          `${SHOPPING_COLLECTIONS.ENTRIES}/${entryId}`,
+          handleAsyncSyncError
+        );
       }
-      await commitFirestoreWrite(
-        batch.commit(),
-        OperationType.DELETE,
-        `${SHOPPING_COLLECTIONS.ENTRIES}/${entryId}`,
-        handleAsyncSyncError
-      );
 
       pushToast(
         {
@@ -636,7 +960,7 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         4500
       );
     },
-    [entries, products, lists, user, pushToast, undoCheckOff, handleAsyncSyncError]
+    [entries, products, lists, user, enqueueOffline, pushToast, undoCheckOff, handleAsyncSyncError]
   );
 
   const updateEntryLocations = useCallback(
@@ -670,36 +994,51 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
       if (!plan.hasWrites) return true;
 
-      const batch = writeBatch(db);
-      for (const del of plan.toDelete) {
-        batch.delete(doc(db, SHOPPING_COLLECTIONS.ENTRIES, del.entryId));
-      }
-      for (const upd of plan.toUpdate) {
-        batch.update(doc(db, SHOPPING_COLLECTIONS.ENTRIES, upd.entryId), {
-          quantity: upd.quantity,
-          comment: upd.comment,
-          updatedAt: serverTimestamp(),
-        });
-      }
-      for (const crt of plan.toCreate) {
-        batch.set(doc(db, SHOPPING_COLLECTIONS.ENTRIES, crt.entryId), {
-          id: crt.entryId,
-          ownerId: user.uid,
-          listId: crt.listId,
+      if (isClientOffline()) {
+        enqueueOffline({
+          id: createOfflineMutationId(),
+          entityKey: `entry:${sourceEntry.id}`,
+          clientTimestamp: Date.now(),
+          type: 'update_entry_locations',
+          entryId: sourceEntry.id,
           productId: sourceEntry.productId,
-          quantity: crt.quantity,
-          comment: crt.comment,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
+          sourceListId: sourceEntry.listId,
+          targetListIds: [...params.targetListIds],
+          quantity: params.quantity,
+          comment: params.comment ?? '',
         });
-      }
+      } else {
+        const batch = writeBatch(db);
+        for (const del of plan.toDelete) {
+          batch.delete(doc(db, SHOPPING_COLLECTIONS.ENTRIES, del.entryId));
+        }
+        for (const upd of plan.toUpdate) {
+          batch.update(doc(db, SHOPPING_COLLECTIONS.ENTRIES, upd.entryId), {
+            quantity: upd.quantity,
+            comment: upd.comment,
+            updatedAt: serverTimestamp(),
+          });
+        }
+        for (const crt of plan.toCreate) {
+          batch.set(doc(db, SHOPPING_COLLECTIONS.ENTRIES, crt.entryId), {
+            id: crt.entryId,
+            ownerId: user.uid,
+            listId: crt.listId,
+            productId: sourceEntry.productId,
+            quantity: crt.quantity,
+            comment: crt.comment,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        }
 
-      await commitFirestoreWrite(
-        batch.commit(),
-        OperationType.WRITE,
-        `${SHOPPING_COLLECTIONS.ENTRIES}/${sourceEntry.id}`,
-        handleAsyncSyncError
-      );
+        await commitFirestoreWrite(
+          batch.commit(),
+          OperationType.WRITE,
+          `${SHOPPING_COLLECTIONS.ENTRIES}/${sourceEntry.id}`,
+          handleAsyncSyncError
+        );
+      }
 
       const productName = products.find((p) => p.id === sourceEntry.productId)?.name ?? 'Producto';
       const nameOf = (id: string) => lists.find((l) => l.id === id)?.name ?? id;
@@ -735,7 +1074,7 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
       return true;
     },
-    [entries, lists, products, user, pushToast, handleAsyncSyncError]
+    [entries, lists, products, user, enqueueOffline, pushToast, handleAsyncSyncError]
   );
 
   const toggleFavorite = useCallback(
@@ -744,9 +1083,22 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const product = products.find((p) => p.id === productId);
       if (!product) return;
 
+      const nextFavorite = !product.isFavorite;
+      if (isClientOffline()) {
+        enqueueOffline({
+          id: createOfflineMutationId(),
+          entityKey: `product:${productId}`,
+          clientTimestamp: Date.now(),
+          type: 'toggle_favorite',
+          productId,
+          isFavorite: nextFavorite,
+        });
+        return;
+      }
+
       await commitFirestoreWrite(
         updateDoc(doc(db, SHOPPING_COLLECTIONS.PRODUCTS, productId), {
-          isFavorite: !product.isFavorite,
+          isFavorite: nextFavorite,
           updatedAt: serverTimestamp(),
         }),
         OperationType.UPDATE,
@@ -754,7 +1106,7 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         handleAsyncSyncError
       );
     },
-    [products, user, handleAsyncSyncError]
+    [products, user, enqueueOffline, handleAsyncSyncError]
   );
 
   const renameProduct = useCallback(
@@ -779,20 +1131,32 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         return false;
       }
 
-      await commitFirestoreWrite(
-        updateDoc(doc(db, SHOPPING_COLLECTIONS.PRODUCTS, productId), {
+      if (isClientOffline()) {
+        enqueueOffline({
+          id: createOfflineMutationId(),
+          entityKey: `product:${productId}`,
+          clientTimestamp: Date.now(),
+          type: 'rename_product',
+          productId,
           name: cleanedName,
           normalizedName,
-          updatedAt: serverTimestamp(),
-        }),
-        OperationType.UPDATE,
-        `${SHOPPING_COLLECTIONS.PRODUCTS}/${productId}`,
-        handleAsyncSyncError
-      );
+        });
+      } else {
+        await commitFirestoreWrite(
+          updateDoc(doc(db, SHOPPING_COLLECTIONS.PRODUCTS, productId), {
+            name: cleanedName,
+            normalizedName,
+            updatedAt: serverTimestamp(),
+          }),
+          OperationType.UPDATE,
+          `${SHOPPING_COLLECTIONS.PRODUCTS}/${productId}`,
+          handleAsyncSyncError
+        );
+      }
       pushToast({ message: `Producto renombrado a "${cleanedName}".`, tone: 'success' });
       return true;
     },
-    [products, user, pushToast, handleAsyncSyncError]
+    [products, user, enqueueOffline, pushToast, handleAsyncSyncError]
   );
 
   const deleteProductPermanently = useCallback(
@@ -801,27 +1165,37 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const product = products.find((p) => p.id === productId);
       if (!product) return;
 
-      const ops: BatchWriteOp[] = [
-        ...entries
-          .filter((e) => e.productId === productId)
-          .map(
-            (e): BatchWriteOp =>
-              (batch) => batch.delete(doc(db!, SHOPPING_COLLECTIONS.ENTRIES, e.id))
-          ),
-        (batch) => batch.delete(doc(db!, SHOPPING_COLLECTIONS.PRODUCTS, productId)),
-      ];
+      if (isClientOffline()) {
+        enqueueOffline({
+          id: createOfflineMutationId(),
+          entityKey: `product:${productId}`,
+          clientTimestamp: Date.now(),
+          type: 'delete_product',
+          productId,
+        });
+      } else {
+        const ops: BatchWriteOp[] = [
+          ...entries
+            .filter((e) => e.productId === productId)
+            .map(
+              (e): BatchWriteOp =>
+                (batch) => batch.delete(doc(db!, SHOPPING_COLLECTIONS.ENTRIES, e.id))
+            ),
+          (batch) => batch.delete(doc(db!, SHOPPING_COLLECTIONS.PRODUCTS, productId)),
+        ];
 
-      await commitChunkedBatches(db, ops, {
-        operationType: OperationType.DELETE,
-        path: `${SHOPPING_COLLECTIONS.PRODUCTS}/${productId}`,
-        onAsyncError: handleAsyncSyncError,
-      });
+        await commitChunkedBatches(db, ops, {
+          operationType: OperationType.DELETE,
+          path: `${SHOPPING_COLLECTIONS.PRODUCTS}/${productId}`,
+          onAsyncError: handleAsyncSyncError,
+        });
+      }
       pushToast({
         message: `"${product.name}" eliminado definitivamente del catálogo y listas.`,
         tone: 'neutral',
       });
     },
-    [products, entries, user, pushToast, handleAsyncSyncError]
+    [products, entries, user, enqueueOffline, pushToast, handleAsyncSyncError]
   );
 
   // =========================================================================
@@ -941,6 +1315,9 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       cloudLastView,
       isInitialCloudViewReady,
       saveLastViewPreference,
+      offlinePendingCount: offlineQueue.length,
+      isSyncingOfflineQueue,
+      syncOfflineQueueNow,
       exportBackupJson,
       inspectBackupJson: inspectShoppingBackupJson,
       importBackupJson,
@@ -973,6 +1350,9 @@ export const ShoppingProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       cloudLastView,
       isInitialCloudViewReady,
       saveLastViewPreference,
+      offlineQueue.length,
+      isSyncingOfflineQueue,
+      syncOfflineQueueNow,
       exportBackupJson,
       importBackupJson,
       loadSampleData,

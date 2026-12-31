@@ -20,8 +20,8 @@ import {
 export type { PersistedView, SortPrefsMap };
 
 const LAST_VIEW_STORAGE_KEY = `${APP_CONFIG.storagePrefix}last_view_v1`;
-const SORT_PREFS_STORAGE_KEY = `${APP_CONFIG.storagePrefix}sort_prefs_v1`;
-const LAST_ADD_LISTS_STORAGE_KEY = `${APP_CONFIG.storagePrefix}last_add_lists_v1`;
+export const SORT_PREFS_STORAGE_KEY = `${APP_CONFIG.storagePrefix}sort_prefs_v1`;
+export const LAST_ADD_LISTS_STORAGE_KEY = `${APP_CONFIG.storagePrefix}last_add_lists_v1`;
 
 const FIXED_SORT_SCOPES = new Set(['todo', 'favorites', 'catalog']);
 

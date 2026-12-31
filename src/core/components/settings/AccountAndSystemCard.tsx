@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Check,
+  Clock,
   Cloud,
   CloudOff,
   Copy,
@@ -27,19 +28,28 @@ import { ConfirmDialog } from '../ConfirmDialog';
 import { AppearanceAndInstallSubcard } from './AppearanceAndInstallSubcard';
 import { SettingsSection } from './SettingsSection';
 
+export interface OfflineQueueStatusConfig {
+  pendingCount: number;
+  isSyncing: boolean;
+  onSyncNow: () => Promise<void> | void;
+}
+
 interface AccountAndSystemCardProps {
   /** Optional list of domain Firestore collection names to display in the system subcard. */
   collections?: readonly string[];
+  /** Optional LWW offline queue status & manual sync trigger subcard. */
+  offlineQueue?: OfflineQueueStatusConfig;
 }
 
 /**
  * Reusable template card: Account identity, app name/version/description,
- * network/PWA/IndexedDB status, new-version update trigger, active URL
- * (persisted for offline), Firebase project & DB separation details,
- * multi-user allowlist display, accent color selector, and PWA install.
+ * network/PWA/IndexedDB status, LWW offline queue status, new-version update
+ * trigger, active URL (persisted for offline), Firebase project & DB separation
+ * details, multi-user allowlist display, accent color selector, and PWA install guide.
  */
 export const AccountAndSystemCard: React.FC<AccountAndSystemCardProps> = ({
   collections = [],
+  offlineQueue,
 }) => {
   const { user, authBusy, authError, hasPendingWrites, signOut, clearAuthError, pushToast } =
     useAppCore();
@@ -364,7 +374,48 @@ export const AccountAndSystemCard: React.FC<AccountAndSystemCardProps> = ({
         </dl>
       </div>
 
-      {/* Subcard 3: Accent Color & PWA Install (closes the App section) */}
+      {/* Subcard 3: LWW Offline Queue Status & Manual Sync */}
+      {offlineQueue && (
+        <div className="p-3 sm:p-3.5 bg-slate-50 rounded-xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5 min-w-0">
+            <Clock
+              className={`w-4 h-4 shrink-0 mt-0.5 ${
+                offlineQueue.pendingCount > 0 ? 'text-amber-600' : 'text-accent-600'
+              }`}
+            />
+            <div className="min-w-0">
+              <p className="text-xs sm:text-sm font-bold text-slate-900 tabular-nums">
+                {offlineQueue.isSyncing
+                  ? `Cola offline Last-Write-Wins: Sincronizando (${offlineQueue.pendingCount} ${
+                      offlineQueue.pendingCount === 1 ? 'pendiente' : 'pendientes'
+                    })`
+                  : offlineQueue.pendingCount === 0
+                    ? 'Cola offline Last-Write-Wins: Al día (0 pendientes)'
+                    : `Cola offline Last-Write-Wins: ${offlineQueue.pendingCount} ${
+                        offlineQueue.pendingCount === 1 ? 'pendiente' : 'pendientes'
+                      }`}
+              </p>
+              <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5">
+                Los cambios sin conexión se resuelven priorizando el timestamp más reciente.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            disabled={!isOnline || offlineQueue.isSyncing}
+            onClick={() => void offlineQueue.onSyncNow()}
+            className="inline-flex items-center justify-center gap-1.5 w-full sm:w-auto rounded-lg border border-slate-200 bg-white hover:bg-slate-100/70 disabled:opacity-50 disabled:cursor-not-allowed px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <RefreshCw
+              className={`w-3.5 h-3.5 ${offlineQueue.isSyncing ? 'animate-spin' : ''}`}
+            />
+            <span>{offlineQueue.isSyncing ? 'Sincronizando...' : 'Sincronizar ahora'}</span>
+          </button>
+        </div>
+      )}
+
+      {/* Subcard 4: Accent Color & PWA Install Guide (closes the App section) */}
       <AppearanceAndInstallSubcard />
 
       <ConfirmDialog
