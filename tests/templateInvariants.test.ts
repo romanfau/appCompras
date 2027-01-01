@@ -315,7 +315,10 @@ test('public/icon.svg recolors cleanly for any accent preset and adds explicit d
 
   assert.ok(tintedBlue.includes('width="512" height="512"'), 'Tinted SVG must declare explicit dimensions');
   assert.ok(tintedBlue.includes(ACCENT_THEMES.blue.swatch), 'Tinted SVG must contain target accent hex');
-  assert.ok(!tintedBlue.toLowerCase().includes('#15803d'), 'Tinted SVG must replace all base brand hex occurrences');
+  assert.ok(
+    !tintedBlue.toLowerCase().includes('#059669') && !tintedBlue.toLowerCase().includes('#15803d'),
+    'Tinted SVG must replace all base brand hex occurrences'
+  );
 });
 
 test('synced UserSettings preference fields are standard required fields in blueprint and rules and match ACCENT_PRESET_LIST', () => {

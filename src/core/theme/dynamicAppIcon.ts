@@ -150,7 +150,7 @@ export function recolorIconSvg(svgText: string, accentHex: string): string {
   const baseHex =
     rectFillMatch && rectFillMatch[1].toUpperCase() !== '#FFFFFF'
       ? rectFillMatch[1]
-      : '#15803D';
+      : '#059669';
   const escaped = baseHex.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   let nextSvg = svgText.replace(new RegExp(escaped, 'gi'), accentHex);
   if (!/<svg[^>]*\bwidth=/i.test(nextSvg)) {

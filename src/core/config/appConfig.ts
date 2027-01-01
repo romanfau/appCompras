@@ -9,7 +9,7 @@ import appIdentity from '../../../app.identity.json';
  * shared between Vite/PWA build and the React runtime).
  */
 export const APP_VERSION: string =
-  typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.5.2';
+  typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.5.3';
 
 export const APP_CONFIG = {
   appName: appIdentity.appName,

@@ -5,7 +5,7 @@
 > 1. **Replicar `appCompras` íntegramente** (usando las Partes I, II y III).
 > 2. **Construir una aplicación nueva con otro dominio** manteniendo exactamente la misma arquitectura en dos capas, estilo visual, motor PWA offline-first, seguridad Firebase, pruebas automáticas y lecciones aprendidas: conserva la **Parte I** y la **Parte III**, y sustituye únicamente la **Parte II** definiendo el nuevo dominio con la misma estructura.
 >
-> **Estado de referencia**: `appCompras v1.5.2` · **Mantenimiento**: actualizar la Parte III cada vez que se descubra o resuelva un fallo relevante para evitar repetirlo en futuras apps.
+> **Estado de referencia**: `appCompras v1.5.3` · **Mantenimiento**: actualizar la Parte III cada vez que se descubra o resuelva un fallo relevante para evitar repetirlo en futuras apps.
 
 ---
 
